@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Minus, Plus, Printer, ScanBarcode, ShoppingCart, Store, Trash2, Truck, X } from 'lucide-react';
+import { Bluetooth, CheckCircle2, Minus, Plus, Printer, ScanBarcode, ShoppingCart, Store, Trash2, Truck, X } from 'lucide-react';
 import { customersApi, merchantPlatformApi, posApi, settingsApi } from '@/lib/api';
 import { apiErrorMessage, formatQty, formatStock, num, PAYMENT_LABELS } from '@/lib/pos';
 import { printReceipt } from '@/lib/pos-receipt';
 import { formatCurrency, localDateString } from '@/lib/utils';
 import { useCashierStore } from '@/store/cashier';
+import { usePrinterSettings } from '@/store/printer';
+import { useBluetoothPrinter } from '@/hooks/use-bluetooth-printer';
 import type { Customer } from '@/types';
 import type { PosProduct, PosTransaction, StockWarning } from '@/types/pos';
 import { Button } from '@/components/ui/button';
@@ -16,6 +18,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import DeliverySection, { emptyDelivery, type DeliveryState } from './delivery-section';
 import RecentSales from './recent-sales';
+import PrinterControl from './printer-control';
 
 type Mode = 'walk_in' | 'delivery';
 
@@ -65,6 +68,9 @@ export default function PosPage() {
 
   const cashierName    = useCashierStore((s) => s.cashierName);
   const setCashierName = useCashierStore((s) => s.setCashierName);
+  const btPrinter      = useBluetoothPrinter();
+  const autoPrint      = usePrinterSettings((s) => s.autoPrint);
+  const autoPrinted    = useRef<number | null>(null);
 
   const [mode, setMode]                 = useState<Mode>('walk_in');
   const [search, setSearch]             = useState('');
@@ -122,6 +128,15 @@ export default function PosPage() {
     (key: string | null) => methods.find((m) => m.method_key === key)?.label ?? PAYMENT_LABELS[key ?? ''] ?? key ?? '-',
     [methods],
   );
+
+  // Auto-print once per sale, as soon as the full receipt has loaded
+  const { hasPrinter, printSale } = btPrinter;
+  useEffect(() => {
+    const tx = completed?.full;
+    if (!tx || !autoPrint || !hasPrinter || autoPrinted.current === tx.id) return;
+    autoPrinted.current = tx.id;
+    printSale(tx, paymentLabel(tx.payment_method)).catch(() => { /* error shows on the sale card */ });
+  }, [completed?.full, autoPrint, hasPrinter, printSale, paymentLabel]);
 
   // ── Cart ──────────────────────────────────────────────────────────────────
   const addUnit = (p: PosProduct, unit: PosProduct['active_units'][number]) => {
@@ -327,6 +342,7 @@ export default function PosPage() {
               </SelectContent>
             </Select>
           )}
+          <PrinterControl />
         </div>
       </div>
 
@@ -437,13 +453,36 @@ export default function PosPage() {
                 </div>
                 <button onClick={() => setCompleted(null)} className="text-green-700 hover:text-green-900" aria-label="Dismiss"><X className="h-4 w-4" /></button>
               </div>
-              <Button
-                size="sm" className="w-full mt-2" variant="outline"
-                disabled={!completed.full}
-                onClick={() => completed.full && printReceipt(completed.full, paymentLabel(completed.full.payment_method))}
-              >
-                <Printer className="h-3.5 w-3.5" /> {completed.full ? 'Print receipt' : 'Preparing receipt…'}
-              </Button>
+              {btPrinter.supported && btPrinter.hasPrinter ? (
+                <div className="flex gap-2 mt-2">
+                  <Button
+                    size="sm" className="flex-1"
+                    disabled={!completed.full || btPrinter.status === 'printing'}
+                    onClick={() => completed.full && btPrinter.printSale(completed.full, paymentLabel(completed.full.payment_method)).catch(() => {})}
+                  >
+                    <Bluetooth className="h-3.5 w-3.5" />
+                    {!completed.full ? 'Preparing receipt…' : btPrinter.status === 'printing' ? 'Printing…' : `Print to ${btPrinter.name}`}
+                  </Button>
+                  <Button
+                    size="sm" variant="outline" title="Print with the browser instead"
+                    disabled={!completed.full}
+                    onClick={() => completed.full && printReceipt(completed.full, paymentLabel(completed.full.payment_method))}
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              ) : (
+                <Button
+                  size="sm" className="w-full mt-2" variant="outline"
+                  disabled={!completed.full}
+                  onClick={() => completed.full && printReceipt(completed.full, paymentLabel(completed.full.payment_method))}
+                >
+                  <Printer className="h-3.5 w-3.5" /> {completed.full ? 'Print receipt' : 'Preparing receipt…'}
+                </Button>
+              )}
+              {btPrinter.error && btPrinter.hasPrinter && (
+                <p className="mt-1 text-xs text-red-600">{btPrinter.error}</p>
+              )}
             </div>
           )}
 

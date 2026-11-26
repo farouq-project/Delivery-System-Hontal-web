@@ -1,7 +1,7 @@
 import type { PosTransaction } from '@/types/pos';
 import { num, formatQty, PAYMENT_LABELS } from '@/lib/pos';
 
-const idr = (v: string | number | null | undefined) =>
+export const idr = (v: string | number | null | undefined) =>
   new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(num(v));
 
 // Every interpolated value is user-entered (product, customer and merchant names, notes).
@@ -13,7 +13,7 @@ function esc(value: unknown): string {
 }
 
 /** Formats with the merchant's invoice_date_format (supports DD, MM, YYYY). */
-function formatDate(iso: string | null, pattern: string): string {
+export function formatDate(iso: string | null, pattern: string): string {
   if (!iso) return '-';
   const d = new Date(iso);
   const pad = (n: number) => String(n).padStart(2, '0');

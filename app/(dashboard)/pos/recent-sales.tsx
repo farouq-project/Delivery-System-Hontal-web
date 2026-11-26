@@ -2,10 +2,12 @@
 
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Printer } from 'lucide-react';
+import { Bluetooth, Printer } from 'lucide-react';
 import { posApi } from '@/lib/api';
 import { printReceipt } from '@/lib/pos-receipt';
 import { apiErrorMessage, num } from '@/lib/pos';
+import { useBluetoothPrinter } from '@/hooks/use-bluetooth-printer';
+import { getPrinterState } from '@/lib/bluetooth-printer';
 import { formatCurrency, localDateString } from '@/lib/utils';
 import type { Paginated, PosTransaction } from '@/types/pos';
 import { Button } from '@/components/ui/button';
@@ -19,6 +21,8 @@ export default function RecentSales({ paymentLabel }: Props) {
   const today = localDateString();
   const [printing, setPrinting] = useState<number | null>(null);
   const [error, setError] = useState('');
+  const bt = useBluetoothPrinter();
+  const useBt = bt.supported && bt.hasPrinter;
 
   const { data, isLoading } = useQuery({
     queryKey: ['pos', 'transactions', today],
@@ -28,6 +32,18 @@ export default function RecentSales({ paymentLabel }: Props) {
 
   const reprint = async (id: number) => {
     setPrinting(id); setError('');
+    if (useBt) {
+      try {
+        const tx = (await posApi.transaction(id)).data.data as PosTransaction;
+        await bt.printSale(tx, paymentLabel(tx.payment_method));
+      } catch (err) {
+        // API errors carry a response; printer errors are already worded in the printer state
+        const isApi = !!(err as { response?: unknown })?.response;
+        setError(isApi ? apiErrorMessage(err, 'Could not load this receipt.') : getPrinterState().error ?? 'Could not print this receipt.');
+      }
+      setPrinting(null);
+      return;
+    }
     // Open the window inside the click so popup blockers allow it, then fill it once data arrives.
     const target = window.open('', '_blank');
     if (!target) {
@@ -77,8 +93,12 @@ export default function RecentSales({ paymentLabel }: Props) {
                 </p>
               </div>
               <span className="font-semibold tabular-nums whitespace-nowrap">{formatCurrency(num(t.total))}</span>
-              <Button size="sm" variant="ghost" onClick={() => reprint(t.id)} disabled={printing === t.id} aria-label={`Print receipt ${t.transaction_number}`} title="Print receipt">
-                <Printer className="h-3.5 w-3.5" />
+              <Button
+                size="sm" variant="ghost" onClick={() => reprint(t.id)} disabled={printing !== null}
+                aria-label={`Print receipt ${t.transaction_number}`}
+                title={useBt ? `Print to ${bt.name}` : 'Print receipt'}
+              >
+                {useBt ? <Bluetooth className="h-3.5 w-3.5" /> : <Printer className="h-3.5 w-3.5" />}
               </Button>
             </li>
           ))}
