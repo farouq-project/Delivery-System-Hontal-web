@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { PLATFORM } from '@/lib/brand';
@@ -20,7 +20,10 @@ interface TrackingData {
   driver_name?: string | null;
   notes?: string | null;
   predicted_delivery_time?: string | null;
-  prediction_source?: 'customer_history' | 'merchant_average' | null;
+  prediction_source?: 'route' | 'customer_history' | 'merchant_average' | null;
+  /** Undelivered stops before this one on the driver's route */
+  stops_before?: number | null;
+  timezone?: string;
   delivery_latitude?: number | null;
   delivery_longitude?: number | null;
   driver_lat?: number | null;
@@ -40,23 +43,46 @@ const STATUS_CONFIG: Record<string, { label: string; icon: React.ReactNode; colo
   cancelled:   { label: 'Cancelled',        icon: <XCircle className="h-6 w-6" />,      color: 'text-gray-500'  },
 };
 
+const FINISHED = ['delivered', 'failed', 'cancelled'];
+
+/** "around 10:45", or "Thu 27 Nov, around 09:30" when it is not today — in the merchant's timezone. */
+function formatEstimate(iso: string, timeZone = 'Asia/Jakarta'): string {
+  const at = new Date(iso);
+  const day = (d: Date) => d.toLocaleDateString('en-CA', { timeZone });
+  const time = at.toLocaleTimeString('en-GB', { timeZone, hour: '2-digit', minute: '2-digit' });
+  if (day(at) === day(new Date())) return `around ${time}`;
+  const date = at.toLocaleDateString('en-GB', { timeZone, weekday: 'short', day: 'numeric', month: 'short' });
+  return `${date}, around ${time}`;
+}
+
 export default function TrackingPage() {
   const { token } = useParams<{ token: string }>();
   const [data, setData] = useState<TrackingData | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
 
+  const loaded = useRef(false);
+  const finished = !!data && FINISHED.includes(data.status);
+
   useEffect(() => {
     const baseUrl = process.env.NEXT_PUBLIC_API_URL?.replace('/api/v1', '') ?? 'http://localhost:8000';
-    fetch(`${baseUrl}/api/v1/track/${token}`)
+    const load = () => fetch(`${baseUrl}/api/v1/track/${token}`)
       .then(async (res) => {
         if (!res.ok) throw new Error('Not found');
         const json = await res.json();
         setData(json.data);
+        loaded.current = true;
       })
-      .catch(() => setError('Order not found or tracking link has expired.'))
+      // A failed refresh keeps showing the last good data
+      .catch(() => { if (!loaded.current) setError('Order not found or tracking link has expired.'); })
       .finally(() => setLoading(false));
-  }, [token]);
+
+    load();
+    // Keep the estimate fresh while the order is on its way
+    if (finished) return;
+    const timer = setInterval(load, 60_000);
+    return () => clearInterval(timer);
+  }, [token, finished]);
 
   const statusCfg = data ? (STATUS_CONFIG[data.status] ?? STATUS_CONFIG['pending']) : null;
 
@@ -104,10 +130,19 @@ export default function TrackingPage() {
                   <div>
                     <p className="font-semibold text-gray-900">{statusCfg.label}</p>
                     {data.predicted_delivery_time ? (
-                      <p className="text-sm text-gray-500 flex items-center gap-1 mt-0.5">
-                        <Clock className="h-3.5 w-3.5" />
-                        Est. {new Date(data.predicted_delivery_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                      </p>
+                      <>
+                        <p className="text-sm text-gray-500 flex items-center gap-1 mt-0.5">
+                          <Clock className="h-3.5 w-3.5" />
+                          Estimated arrival {formatEstimate(data.predicted_delivery_time, data.timezone)}
+                        </p>
+                        {data.prediction_source === 'route' && data.stops_before != null && (
+                          <p className="text-xs text-gray-400 mt-0.5">
+                            {data.stops_before === 0
+                              ? 'Your order is the driver’s next stop'
+                              : `${data.stops_before} stop${data.stops_before === 1 ? '' : 's'} before yours`}
+                          </p>
+                        )}
+                      </>
                     ) : data.estimated_arrival ? (
                       <p className="text-sm text-gray-500 flex items-center gap-1 mt-0.5">
                         <Clock className="h-3.5 w-3.5" />
