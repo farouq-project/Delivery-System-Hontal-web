@@ -1,11 +1,14 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { Fragment, useEffect, useRef } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { LiveDriver, Route } from '@/types';
+import { LiveDriver, Route, RouteStop } from '@/types';
 import { DRIVER_STATUS_COLORS, orderProductLines } from '@/lib/utils';
+import { routesApi } from '@/lib/api';
+import { decodePolyline } from '@/lib/polyline';
 import { driverColors, NO_ROUTE_COLOR } from './colors';
 
 // Fix leaflet default icon
@@ -112,6 +115,49 @@ function FlyToStop({ point }: { point: { lat: number; lng: number; key: number }
   return null;
 }
 
+type LatLng = [number, number];
+
+const isDone = (s: RouteStop) => ['delivered', 'failed'].includes(s.order?.status ?? '');
+const pointOf = (s: RouteStop): LatLng | null =>
+  s.order?.delivery_latitude && s.order.delivery_longitude ? [s.order.delivery_latitude, s.order.delivery_longitude] : null;
+
+/**
+ * The driver's line: from their last finished stop (or the depot when none is finished yet)
+ * through the remaining stops in stop-number order.
+ */
+function linePoints(stops: RouteStop[], depot: Depot | null): LatLng[] {
+  const sorted = [...stops].sort((a, b) => a.stop_sequence - b.stop_sequence);
+  const remaining = sorted.filter((s) => !isDone(s)).map(pointOf).filter((p): p is LatLng => !!p);
+  if (!remaining.length) return [];
+  const lastDone = [...sorted].reverse().find((s) => isDone(s) && pointOf(s));
+  const start = lastDone ? pointOf(lastDone) : depot ? ([depot.lat, depot.lng] as LatLng) : null;
+  return start ? [start, ...remaining] : remaining;
+}
+
+/**
+ * Street routes for every driver's line, in one request. Keyed by the exact points, so it is
+ * only fetched again when stops are reordered or finished; the old lines stay while it loads.
+ * A driver without a street route (service off or failed) gets a dashed straight line.
+ */
+function useRoadLines(lines: { id: number; points: LatLng[] }[]) {
+  const wanted = lines.filter((l) => l.points.length >= 2);
+  const key = JSON.stringify(wanted.map((l) => [l.id, l.points.map(([a, b]) => [a.toFixed(5), b.toFixed(5)])]));
+
+  const { data } = useQuery({
+    queryKey: ['road-paths', key],
+    queryFn: async () => {
+      const res = await routesApi.roadPaths(wanted.map((l) => l.points));
+      const paths = res.data.data as ({ polylines: string[] } | null)[];
+      return new Map(wanted.map((l, i) => [l.id, paths[i] ? paths[i]!.polylines.map((p) => decodePolyline(p)) : null]));
+    },
+    enabled: wanted.length > 0,
+    staleTime: Infinity,
+    placeholderData: keepPreviousData,
+    retry: false,
+  });
+  return data ?? new Map<number, LatLng[][] | null>();
+}
+
 function FlyToDriver({ driver }: { driver: LiveDriver | undefined }) {
   const map = useMap();
   useEffect(() => {
@@ -140,6 +186,9 @@ export default function LiveMap({ drivers, selectedDriver, route, staleDriverIds
 
   // Map driver_id → klotter color (indexed by assignment order, same as the driver area)
   const driverColorMap = driverColors(route);
+
+  const lines = driverAssignments.map((a) => ({ id: a.id, points: linePoints(a.stops, depot) }));
+  const roadLines = useRoadLines(lines);
 
   return (
     <div className="h-full w-full relative z-0">
@@ -181,14 +230,21 @@ export default function LiveMap({ drivers, selectedDriver, route, staleDriverIds
             .filter((s) => !['delivered', 'failed'].includes(s.order?.status ?? ''))
             .sort((a, b) => a.stop_sequence - b.stop_sequence);
 
-          const coords = remainingStops
-            .filter((s) => s.order?.delivery_latitude)
-            .map((s) => [s.order.delivery_latitude!, s.order.delivery_longitude!] as [number, number]);
+          const straight = lines.find((l) => l.id === assignment.id)?.points ?? [];
+          const road = roadLines.get(assignment.id);
 
           return (
             <div key={assignment.id}>
-              {coords.length > 1 && (
-                <Polyline positions={coords} color={color} weight={2} opacity={0.5} dashArray="5,5" />
+              {road ? (
+                // Thin line along the streets, on a white casing so it stays visible on the map
+                road.map((part, i) => (
+                  <Fragment key={i}>
+                    <Polyline positions={part} pathOptions={{ color: '#ffffff', weight: 6, opacity: 0.85 }} interactive={false} />
+                    <Polyline positions={part} pathOptions={{ color, weight: 3, opacity: 0.9 }} interactive={false} />
+                  </Fragment>
+                ))
+              ) : straight.length > 1 && (
+                <Polyline positions={straight} pathOptions={{ color, weight: 2, opacity: 0.5, dashArray: '5,5' }} interactive={false} />
               )}
               {remainingStops.map((stop) => {
                 if (!stop.order?.delivery_latitude) return null;

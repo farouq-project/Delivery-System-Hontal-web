@@ -215,6 +215,9 @@ export const routesApi = {
   // Full new order of one driver's stops (every stop of the assignment, once)
   reorderStops: (routeId: number, assignmentId: number, stopIds: number[]) =>
     api.post(`/routes/${routeId}/assignments/${assignmentId}/reorder`, { stop_ids: stopIds }),
+  // Street routes for the live map: each path is [lat, lng] points in visiting order
+  roadPaths: (paths: [number, number][][]) =>
+    api.post('/routes/road-paths', { paths }),
   removeStop: (routeId: number, stopId: number) =>
     api.delete(`/routes/${routeId}/stops/${stopId}`),
 };
