@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useEffect, useRef } from 'react';
+import { Fragment, useEffect, useMemo, useRef } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import L from 'leaflet';
@@ -9,6 +9,7 @@ import { LiveDriver, Route, RouteStop } from '@/types';
 import { DRIVER_STATUS_COLORS, orderProductLines } from '@/lib/utils';
 import { routesApi } from '@/lib/api';
 import { decodePolyline } from '@/lib/polyline';
+import { gapLines } from '@/lib/road-gaps';
 import { driverColors, NO_ROUTE_COLOR } from './colors';
 
 // Fix leaflet default icon
@@ -190,6 +191,17 @@ export default function LiveMap({ drivers, selectedDriver, route, staleDriverIds
   const lines = driverAssignments.map((a) => ({ id: a.id, points: linePoints(a.stops, depot) }));
   const roadLines = useRoadLines(lines);
 
+  // Recomputed only when the street lines or the stops change, not on every GPS refresh
+  const linesKey = JSON.stringify(lines);
+  const gaps = useMemo(() => {
+    const byAssignment = new Map<number, LatLng[][]>();
+    for (const l of JSON.parse(linesKey) as typeof lines) {
+      const road = roadLines.get(l.id);
+      if (road) byAssignment.set(l.id, gapLines(l.points, road));
+    }
+    return byAssignment;
+  }, [linesKey, roadLines]);
+
   return (
     <div className="h-full w-full relative z-0">
       <MapContainer
@@ -237,12 +249,18 @@ export default function LiveMap({ drivers, selectedDriver, route, staleDriverIds
             <div key={assignment.id}>
               {road ? (
                 // Thin line along the streets, on a white casing so it stays visible on the map
-                road.map((part, i) => (
-                  <Fragment key={i}>
-                    <Polyline positions={part} pathOptions={{ color: '#ffffff', weight: 6, opacity: 0.85 }} interactive={false} />
-                    <Polyline positions={part} pathOptions={{ color, weight: 3, opacity: 0.9 }} interactive={false} />
-                  </Fragment>
-                ))
+                <>
+                  {road.map((part, i) => (
+                    <Fragment key={i}>
+                      <Polyline positions={part} pathOptions={{ color: '#ffffff', weight: 6, opacity: 0.85 }} interactive={false} />
+                      <Polyline positions={part} pathOptions={{ color, weight: 3, opacity: 0.9 }} interactive={false} />
+                    </Fragment>
+                  ))}
+                  {/* Last stretch the router could not drive (gated cluster, pin away from the street) */}
+                  {(gaps.get(assignment.id) ?? []).map((gap, i) => (
+                    <Polyline key={`gap-${i}`} positions={gap} pathOptions={{ color, weight: 2, opacity: 0.9, dashArray: '2,5' }} interactive={false} />
+                  ))}
+                </>
               ) : straight.length > 1 && (
                 <Polyline positions={straight} pathOptions={{ color, weight: 2, opacity: 0.5, dashArray: '5,5' }} interactive={false} />
               )}
