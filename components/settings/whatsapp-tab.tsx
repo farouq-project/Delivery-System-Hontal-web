@@ -1,0 +1,512 @@
+'use client';
+
+import { useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Check, Copy, Pencil, RefreshCw, Trash2, Plus } from 'lucide-react';
+import { whatsappApi } from '@/lib/api';
+import { getErrorMessage } from '@/lib/utils';
+import type { WaEvent, WaOverview, WaSettings, WaTemplateRow } from '@/types';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+
+const EVENT_LABELS: Record<WaEvent, string> = {
+  assigned:     'Driver assigned (with tracking link)',
+  arriving:     'Arriving soon',
+  delivered:    'Delivered',
+  failed:       'Delivery problem — customer',
+  failed_admin: 'Delivery problem — admin alert',
+};
+
+const STATUS_STYLE: Record<string, string> = {
+  active: 'bg-green-100 text-green-700', error: 'bg-red-100 text-red-700',
+  pending: 'bg-amber-100 text-amber-700', disconnected: 'bg-gray-100 text-gray-600',
+};
+
+const OVERVIEW_KEY = ['whatsapp', 'overview'];
+const TEMPLATES_KEY = ['whatsapp', 'templates'];
+
+function Toggle({ checked, onChange, label, sub, disabled }: {
+  checked: boolean; onChange: (v: boolean) => void; label: string; sub?: string; disabled?: boolean;
+}) {
+  return (
+    <label className={`flex items-start gap-3 ${disabled ? 'opacity-50' : 'cursor-pointer'}`}>
+      <button
+        type="button" role="switch" aria-checked={checked} disabled={disabled}
+        onClick={() => onChange(!checked)}
+        className={`relative shrink-0 mt-0.5 w-10 h-5 rounded-full transition-colors ${checked ? 'bg-blue-600' : 'bg-gray-300'}`}
+      >
+        <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-5' : 'translate-x-0'}`} />
+      </button>
+      <div>
+        <p className="text-sm font-medium">{label}</p>
+        {sub && <p className="text-xs text-gray-500">{sub}</p>}
+      </div>
+    </label>
+  );
+}
+
+function CopyField({ label, value }: { label: string; value: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div>
+      <p className="text-xs font-medium text-gray-500 mb-1">{label}</p>
+      <div className="flex items-center gap-2">
+        <code className="flex-1 min-w-0 truncate rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-xs">{value}</code>
+        <Button type="button" size="sm" variant="outline" onClick={() => {
+          navigator.clipboard.writeText(value).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); });
+        }}>
+          {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function Message({ error, ok }: { error?: string | null; ok?: string | null }) {
+  if (error) return <p className="text-sm text-red-600">{error}</p>;
+  if (ok) return <p className="text-sm text-green-600">{ok}</p>;
+  return null;
+}
+
+export function WhatsAppTab() {
+  const { data, isLoading } = useQuery({
+    queryKey: OVERVIEW_KEY,
+    queryFn: async () => (await whatsappApi.overview()).data.data as WaOverview,
+  });
+
+  if (isLoading || !data) return <div className="h-40 bg-gray-100 rounded animate-pulse" />;
+
+  return (
+    <div className="space-y-6">
+      <NumberCard overview={data} />
+      <NotificationsCard overview={data} />
+      <TemplatesCard overview={data} />
+      <TestCard overview={data} />
+    </div>
+  );
+}
+
+// ── Number ────────────────────────────────────────────────────────────────────
+
+function NumberCard({ overview }: { overview: WaOverview }) {
+  const qc = useQueryClient();
+  const account = overview.account;
+  const [editing, setEditing] = useState(!account);
+  const [form, setForm] = useState({ phone_number_id: account?.phone_number_id ?? '', waba_id: account?.waba_id ?? '', access_token: '', app_secret: '' });
+  const [note, setNote] = useState<{ error?: string | null; ok?: string | null }>({});
+
+  const done = (ok: string) => (res: { data: { data: WaOverview } }) => {
+    qc.setQueryData(OVERVIEW_KEY, res.data.data);
+    setNote({ ok });
+    setEditing(false);
+  };
+  const failed = (err: unknown) => {
+    const data = (err as { response?: { data?: { data?: WaOverview } } })?.response?.data?.data;
+    if (data) qc.setQueryData(OVERVIEW_KEY, data); // saved, but Meta rejected the credentials
+    setNote({ error: getErrorMessage(err) ?? data?.account?.last_error ?? 'Could not connect.' });
+  };
+
+  const connect = useMutation({
+    mutationFn: () => whatsappApi.connect({
+      phone_number_id: form.phone_number_id.trim(), waba_id: form.waba_id.trim() || null,
+      ...(form.access_token.trim() ? { access_token: form.access_token.trim() } : {}),
+      ...(form.app_secret.trim() ? { app_secret: form.app_secret.trim() } : {}),
+    }),
+    onSuccess: done('Connected — WhatsApp accepted the number and token.'),
+    onError: failed,
+  });
+  const refresh = useMutation({ mutationFn: whatsappApi.refresh, onSuccess: done('Connection is working.'), onError: failed });
+  const disconnect = useMutation({ mutationFn: whatsappApi.disconnect, onSuccess: done('Disconnected. Nothing will be sent.'), onError: failed });
+
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle className="text-base">WhatsApp number</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <p className="text-xs text-gray-500">
+          Uses the official WhatsApp Business Platform (Cloud API). Find the phone number ID and WhatsApp Business Account ID in
+          Meta for Developers → your app → WhatsApp → API Setup. Use a permanent (system user) access token.
+        </p>
+
+        {account && (
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-md border border-gray-200 bg-gray-50 px-4 py-3 text-sm">
+            <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLE[account.status] ?? 'bg-gray-100'}`}>{account.status}</span>
+            <span className="font-medium">{account.display_phone_number ?? '—'}</span>
+            <span className="text-gray-500">{account.verified_name ?? ''}</span>
+            <span className="text-gray-400 text-xs">Phone number ID {account.phone_number_id}</span>
+            {account.last_webhook_at && <span className="text-gray-400 text-xs">Last webhook {new Date(account.last_webhook_at).toLocaleString('id-ID')}</span>}
+            {account.last_error && <p className="w-full text-xs text-red-600">{account.last_error}</p>}
+          </div>
+        )}
+
+        {editing ? (
+          <form className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); setNote({}); connect.mutate(); }}>
+            <div>
+              <Label htmlFor="wa-pnid">Phone number ID *</Label>
+              <Input id="wa-pnid" value={form.phone_number_id} inputMode="numeric" onChange={(e) => setForm({ ...form, phone_number_id: e.target.value })} required />
+            </div>
+            <div>
+              <Label htmlFor="wa-waba">WhatsApp Business Account ID</Label>
+              <Input id="wa-waba" value={form.waba_id} inputMode="numeric" onChange={(e) => setForm({ ...form, waba_id: e.target.value })} placeholder="Needed to sync templates" />
+            </div>
+            <div>
+              <Label htmlFor="wa-token">Access token {account?.has_access_token ? '' : '*'}</Label>
+              <Input id="wa-token" type="password" autoComplete="off" value={form.access_token} onChange={(e) => setForm({ ...form, access_token: e.target.value })}
+                placeholder={account?.has_access_token ? 'Saved — leave empty to keep' : 'EAAG…'} required={!account?.has_access_token} />
+            </div>
+            <div>
+              <Label htmlFor="wa-secret">App secret</Label>
+              <Input id="wa-secret" type="password" autoComplete="off" value={form.app_secret} onChange={(e) => setForm({ ...form, app_secret: e.target.value })}
+                placeholder={account?.has_app_secret ? 'Saved — leave empty to keep'
+                  : overview.webhook.platform_secret_present ? 'Optional — the Hontal app secret is used' : 'Needed to verify incoming webhooks'} />
+            </div>
+            <div className="sm:col-span-2 flex flex-wrap gap-2">
+              <Button type="submit" disabled={connect.isPending}>{connect.isPending ? 'Checking with WhatsApp…' : 'Save and check'}</Button>
+              {account && <Button type="button" variant="outline" onClick={() => setEditing(false)}>Cancel</Button>}
+            </div>
+          </form>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => { setNote({}); refresh.mutate(); }} disabled={refresh.isPending}>
+              <RefreshCw className={`h-3.5 w-3.5 ${refresh.isPending ? 'animate-spin' : ''}`} /> Check connection
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => setEditing(true)}>Change number or token</Button>
+            {account?.status !== 'disconnected' && (
+              <Button type="button" variant="ghost" size="sm" className="text-red-600" disabled={disconnect.isPending}
+                onClick={() => { if (confirm('Disconnect this WhatsApp number? No messages will be sent until it is connected again.')) { setNote({}); disconnect.mutate(); } }}>
+                Disconnect
+              </Button>
+            )}
+          </div>
+        )}
+        <Message {...note} />
+
+        {account && (
+          <div className="space-y-3 border-t border-gray-100 pt-4">
+            <p className="text-sm font-medium">Webhook (delivery status and replies)</p>
+            <p className="text-xs text-gray-500">
+              In Meta for Developers → WhatsApp → Configuration, set the callback URL and verify token below, then subscribe to the
+              <code className="mx-1">messages</code> field.
+            </p>
+            <CopyField label="Callback URL" value={overview.webhook.url} />
+            {overview.webhook.verify_token && <CopyField label="Verify token" value={overview.webhook.verify_token} />}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// ── Notifications ─────────────────────────────────────────────────────────────
+
+function NotificationsCard({ overview }: { overview: WaOverview }) {
+  const qc = useQueryClient();
+  const [form, setForm] = useState<WaSettings>(overview.settings);
+  const [note, setNote] = useState<{ error?: string | null; ok?: string | null }>({});
+
+  const save = useMutation({
+    mutationFn: () => whatsappApi.updateSettings({ ...form, admin_wa_number: form.admin_wa_number || null }),
+    onSuccess: (res) => { qc.setQueryData(OVERVIEW_KEY, res.data.data); setForm(res.data.data.settings); setNote({ ok: 'Saved.' }); },
+    onError: (err) => setNote({ error: getErrorMessage(err) ?? 'Could not save.' }),
+  });
+
+  const set = (patch: Partial<WaSettings>) => setForm((f) => ({ ...f, ...patch }));
+  const connected = overview.account?.status === 'active';
+  const events: { key: keyof WaSettings; label: string; sub: string }[] = [
+    { key: 'notify_assigned', label: EVENT_LABELS.assigned, sub: 'When a driver is assigned — includes the live tracking link.' },
+    { key: 'notify_arriving', label: EVENT_LABELS.arriving, sub: 'Once per order, when the driver is within the minutes below.' },
+    { key: 'notify_delivered', label: EVENT_LABELS.delivered, sub: 'When the driver confirms delivery.' },
+    { key: 'notify_failed', label: 'Delivery problem', sub: 'Customer gets the friendly wording below; the admin number gets the driver’s details.' },
+  ];
+
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle className="text-base">Notifications</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); setNote({}); save.mutate(); }}>
+          {!connected && <p className="text-xs text-amber-700">Connect a WhatsApp number first — nothing is sent until then.</p>}
+          <Toggle checked={form.enabled} onChange={(v) => set({ enabled: v })} label="Send WhatsApp notifications"
+            sub="Master switch. Off = nothing is sent, whatever is selected below." />
+          <div className="space-y-3 pl-4 border-l-2 border-gray-100">
+            {events.map((e) => (
+              <Toggle key={e.key} checked={Boolean(form[e.key])} onChange={(v) => set({ [e.key]: v } as Partial<WaSettings>)} label={e.label} sub={e.sub} />
+            ))}
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <Label htmlFor="wa-eta">“Arriving soon” at (minutes)</Label>
+              <Input id="wa-eta" type="number" min={1} max={60} value={form.eta_minutes} onChange={(e) => set({ eta_minutes: Number(e.target.value) })} />
+            </div>
+            <div>
+              <Label htmlFor="wa-speed">Average driver speed (km/h)</Label>
+              <Input id="wa-speed" type="number" min={5} max={80} value={form.avg_speed_kmh} onChange={(e) => set({ avg_speed_kmh: Number(e.target.value) })} />
+              <p className="text-[11px] text-gray-400 mt-1">Used to estimate minutes from the driver’s GPS distance.</p>
+            </div>
+            <div>
+              <Label htmlFor="wa-admin">Admin WhatsApp number</Label>
+              <Input id="wa-admin" value={form.admin_wa_number ?? ''} placeholder="0812…" onChange={(e) => set({ admin_wa_number: e.target.value })} />
+              <p className="text-[11px] text-gray-400 mt-1">Alerted on every failed delivery (needs an “admin alert” template).</p>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <p className="text-sm font-medium">What the customer reads for a delivery problem</p>
+            <p className="text-xs text-gray-500">
+              The driver’s own words are never sent to customers. Each reason uses your wording, or the default shown in grey.
+            </p>
+            {overview.failure_reasons.map((r) => (
+              <div key={r.code} className="grid sm:grid-cols-[14rem_1fr] gap-1 sm:gap-3 items-center">
+                <Label htmlFor={`wa-fail-${r.code}`} className="text-xs text-gray-600">{r.label}</Label>
+                <Input id={`wa-fail-${r.code}`} maxLength={200} placeholder={r.default} value={form.failure_messages?.[r.code] ?? ''}
+                  onChange={(e) => set({ failure_messages: { ...(form.failure_messages ?? {}), [r.code]: e.target.value } })} />
+              </div>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-3">
+            <Button type="submit" disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save notifications'}</Button>
+            <Message {...note} />
+          </div>
+        </form>
+      </CardContent>
+    </Card>
+  );
+}
+
+// ── Templates ─────────────────────────────────────────────────────────────────
+
+function TemplatesCard({ overview }: { overview: WaOverview }) {
+  const qc = useQueryClient();
+  const [editing, setEditing] = useState<WaTemplateRow | 'new' | null>(null);
+  const [note, setNote] = useState<{ error?: string | null; ok?: string | null }>({});
+  const { data: templates = [], isLoading } = useQuery({
+    queryKey: TEMPLATES_KEY,
+    queryFn: async () => (await whatsappApi.templates()).data.data as WaTemplateRow[],
+  });
+
+  const sync = useMutation({
+    mutationFn: whatsappApi.syncTemplates,
+    onSuccess: (res) => { qc.setQueryData(TEMPLATES_KEY, res.data.data); setNote({ ok: `Synced ${res.data.synced} template(s) from Meta.` }); },
+    onError: (err) => setNote({ error: getErrorMessage(err) ?? 'Sync failed.' }),
+  });
+  const remove = useMutation({
+    mutationFn: (id: number) => whatsappApi.deleteTemplate(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: TEMPLATES_KEY }),
+  });
+
+  // The admin alert is optional: only expected once an admin number is set
+  const missing = overview.events
+    .filter((e) => e !== 'failed_admin' || overview.settings.admin_wa_number)
+    .filter((e) => !templates.some((t) => t.event === e && t.is_active));
+
+  return (
+    <Card>
+      <CardHeader className="pb-3 flex flex-row items-center justify-between gap-2 space-y-0">
+        <CardTitle className="text-base">Message templates</CardTitle>
+        <div className="flex gap-2">
+          <Button type="button" size="sm" variant="outline" disabled={sync.isPending || overview.account?.status !== 'active'} onClick={() => { setNote({}); sync.mutate(); }}>
+            <RefreshCw className={`h-3.5 w-3.5 ${sync.isPending ? 'animate-spin' : ''}`} /> Sync from Meta
+          </Button>
+          <Button type="button" size="sm" onClick={() => setEditing('new')}><Plus className="h-3.5 w-3.5" /> Add</Button>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <p className="text-xs text-gray-500">
+          WhatsApp only delivers business-started messages from templates approved in your WhatsApp Business account (category Utility).
+          Pick which notification uses each template and which value fills each {'{{n}}'}.
+        </p>
+        <Message {...note} />
+        {missing.length > 0 && (
+          <p className="text-xs text-amber-700">No active template yet for: {missing.map((e) => EVENT_LABELS[e]).join(', ')}.</p>
+        )}
+        {isLoading ? <div className="h-20 bg-gray-100 rounded animate-pulse" /> : (
+          <div className="overflow-x-auto rounded-md border border-gray-200">
+            <table className="w-full text-sm">
+              <thead className="bg-gray-50 text-xs text-gray-600">
+                <tr>
+                  <th className="px-3 py-2 text-left font-semibold">Template</th>
+                  <th className="px-3 py-2 text-left font-semibold">Used for</th>
+                  <th className="px-3 py-2 text-left font-semibold">Variables</th>
+                  <th className="px-3 py-2 text-left font-semibold">Meta status</th>
+                  <th className="px-3 py-2" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {templates.map((t) => (
+                  <tr key={t.id} className={t.is_active ? '' : 'opacity-50'}>
+                    <td className="px-3 py-2"><p className="font-medium">{t.name}</p><p className="text-xs text-gray-400">{t.language}{t.category ? ` · ${t.category}` : ''}</p></td>
+                    <td className="px-3 py-2 text-xs">{t.event ? EVENT_LABELS[t.event] : <span className="text-gray-400">Not used</span>}</td>
+                    <td className="px-3 py-2 text-xs text-gray-600">
+                      {(t.parameters ?? []).map((p, i) => `{{${i + 1}}} ${p}`).join(' · ') || '—'}
+                      {t.button_url_parameter && <span className="block text-gray-400">button: {t.button_url_parameter}</span>}
+                    </td>
+                    <td className="px-3 py-2 text-xs">{t.meta_status ?? '—'}</td>
+                    <td className="px-3 py-2 whitespace-nowrap text-right">
+                      <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(t)} aria-label={`Edit ${t.name}`}><Pencil className="h-3.5 w-3.5" /></Button>
+                      <Button type="button" size="sm" variant="ghost" className="text-red-500" aria-label={`Delete ${t.name}`}
+                        onClick={() => { if (confirm(`Delete template ${t.name}? It stays in Meta.`)) remove.mutate(t.id); }}>
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+                {templates.length === 0 && (
+                  <tr><td colSpan={5} className="px-3 py-6 text-center text-gray-400 text-sm">No templates yet — sync from Meta or add one.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </CardContent>
+      {editing && <TemplateDialog overview={overview} template={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
+    </Card>
+  );
+}
+
+const SAMPLE: Record<string, string> = {
+  customer_name: 'Ibu Sari', order_number: 'ORD-20261203-0042', merchant_name: 'Toko Anda', driver_name: 'Asep',
+  tracking_url: 'https://app.hontal.id/track/AbC123', tracking_token: 'AbC123', eta_minutes: '5',
+  failure_reason: 'kurir kami belum menemukan alamat pengiriman', products: 'Air Mineral Galon 19L x2', order_value: 'Rp 44.000',
+  failure_detail: 'Address not found', customer_phone: '0812-0000-0000', delivery_address: 'Jl. Contoh No. 1',
+};
+
+function TemplateDialog({ overview, template, onClose }: { overview: WaOverview; template: WaTemplateRow | null; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [form, setForm] = useState({
+    name: template?.name ?? '', language: template?.language ?? 'id', category: template?.category ?? 'UTILITY',
+    event: (template?.event ?? '') as WaEvent | '', body_text: template?.body_text ?? '',
+    parameters: template?.parameters ?? [], button_url_parameter: template?.button_url_parameter ?? '', is_active: template?.is_active ?? true,
+  });
+  const [error, setError] = useState<string | null>(null);
+
+  // One variable per {{n}} in the body
+  const slots = useMemo(() => Math.max(0, ...[...form.body_text.matchAll(/\{\{(\d+)\}\}/g)].map((m) => Number(m[1]))), [form.body_text]);
+  const variables = form.event === 'failed_admin' ? [...overview.variables, ...overview.admin_variables] : overview.variables;
+  const params = Array.from({ length: slots }, (_, i) => form.parameters[i] ?? '');
+  const preview = form.body_text.replace(/\{\{(\d+)\}\}/g, (m, n) => SAMPLE[params[Number(n) - 1]] ?? m);
+
+  const save = useMutation({
+    mutationFn: () => {
+      const data = { ...form, event: form.event || null, button_url_parameter: form.button_url_parameter || null, parameters: params.filter(Boolean) };
+      return template ? whatsappApi.updateTemplate(template.id, data) : whatsappApi.createTemplate(data);
+    },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: TEMPLATES_KEY }); onClose(); },
+    onError: (err) => setError(getErrorMessage(err) ?? 'Could not save.'),
+  });
+
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
+        <DialogHeader><DialogTitle>{template ? 'Edit template' : 'Add template'}</DialogTitle></DialogHeader>
+        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); setError(null); save.mutate(); }}>
+          <div className="grid grid-cols-[1fr_6rem] gap-3">
+            <div>
+              <Label htmlFor="tpl-name">Template name (exactly as in Meta)</Label>
+              <Input id="tpl-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+            </div>
+            <div>
+              <Label htmlFor="tpl-lang">Language</Label>
+              <Input id="tpl-lang" value={form.language} onChange={(e) => setForm({ ...form, language: e.target.value })} required />
+            </div>
+          </div>
+          <div>
+            <Label htmlFor="tpl-event">Used for</Label>
+            <select id="tpl-event" className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm" value={form.event}
+              onChange={(e) => setForm({ ...form, event: e.target.value as WaEvent | '', parameters: [], button_url_parameter: '' })}>
+              <option value="">Not used</option>
+              {overview.events.map((e) => <option key={e} value={e}>{EVENT_LABELS[e]}</option>)}
+            </select>
+          </div>
+          <div>
+            <Label htmlFor="tpl-body">Body text (with {'{{1}}'}, {'{{2}}'} … as in Meta)</Label>
+            <textarea id="tpl-body" rows={3} className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm" value={form.body_text}
+              onChange={(e) => setForm({ ...form, body_text: e.target.value })} />
+          </div>
+          {slots > 0 && (
+            <div className="grid gap-2 sm:grid-cols-2">
+              {params.map((p, i) => (
+                <div key={i}>
+                  <Label className="text-xs">{`{{${i + 1}}}`}</Label>
+                  <select className="w-full rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm" value={p} required
+                    onChange={(e) => { const next = [...params]; next[i] = e.target.value; setForm({ ...form, parameters: next }); }}>
+                    <option value="">Choose a value…</option>
+                    {variables.map((v) => <option key={v} value={v}>{v}</option>)}
+                  </select>
+                </div>
+              ))}
+            </div>
+          )}
+          <div>
+            <Label htmlFor="tpl-button">Dynamic URL button fills with</Label>
+            <select id="tpl-button" className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm" value={form.button_url_parameter}
+              onChange={(e) => setForm({ ...form, button_url_parameter: e.target.value })}>
+              <option value="">No dynamic button</option>
+              {variables.map((v) => <option key={v} value={v}>{v}</option>)}
+            </select>
+            <p className="text-[11px] text-gray-400 mt-1">
+              For the tracking button, set the button URL in Meta to {overview.tracking_base_url}/track/{'{{1}}'} and choose tracking_token here.
+            </p>
+          </div>
+          {form.body_text && (
+            <div className="rounded-md bg-green-50 border border-green-100 px-3 py-2 text-sm text-gray-800 whitespace-pre-wrap">
+              <p className="text-[11px] font-medium text-green-700 mb-1">Preview with sample values</p>{preview}
+            </div>
+          )}
+          <Toggle checked={form.is_active} onChange={(v) => setForm({ ...form, is_active: v })} label="Active" />
+          {error && <p className="text-sm text-red-600">{error}</p>}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+            <Button type="submit" disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save'}</Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ── Test ──────────────────────────────────────────────────────────────────────
+
+function TestCard({ overview }: { overview: WaOverview }) {
+  const qc = useQueryClient();
+  const templates = (qc.getQueryData(TEMPLATES_KEY) as WaTemplateRow[] | undefined) ?? [];
+  const [to, setTo] = useState('');
+  const [templateId, setTemplateId] = useState('');
+  const [note, setNote] = useState<{ error?: string | null; ok?: string | null }>({});
+  const test = useMutation({
+    mutationFn: () => whatsappApi.test({ to, template_id: templateId ? Number(templateId) : null }),
+    onSuccess: () => setNote({ ok: 'Sent. Check the phone — delivery status arrives through the webhook.' }),
+    onError: (err) => setNote({ error: getErrorMessage(err) ?? 'Sending failed.' }),
+  });
+  if (overview.account?.status !== 'active') return null;
+
+  return (
+    <Card>
+      <CardHeader className="pb-3"><CardTitle className="text-base">Send a test message</CardTitle></CardHeader>
+      <CardContent>
+        <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); setNote({}); test.mutate(); }}>
+          <div>
+            <Label htmlFor="wa-test-to">To</Label>
+            <Input id="wa-test-to" value={to} placeholder="0812…" onChange={(e) => setTo(e.target.value)} required />
+          </div>
+          <div>
+            <Label htmlFor="wa-test-tpl">Template</Label>
+            <select id="wa-test-tpl" className="block rounded-md border border-gray-300 bg-white px-3 py-2 text-sm" value={templateId} onChange={(e) => setTemplateId(e.target.value)}>
+              <option value="">hello_world (Meta sample)</option>
+              {templates.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.language})</option>)}
+            </select>
+          </div>
+          <Button type="submit" disabled={test.isPending}>{test.isPending ? 'Sending…' : 'Send test'}</Button>
+        </form>
+        <div className="mt-2"><Message {...note} /></div>
+        <p className="text-[11px] text-gray-400 mt-2">With Meta’s test number, the recipient must be on the app’s allowed list.</p>
+      </CardContent>
+    </Card>
+  );
+}

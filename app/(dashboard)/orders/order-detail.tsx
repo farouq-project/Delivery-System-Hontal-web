@@ -2,18 +2,29 @@
 
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ordersApi } from '@/lib/api';
-import { DeliveryOrder } from '@/types';
+import { ordersApi, whatsappApi } from '@/lib/api';
+import { DeliveryOrder, WaMessageRow } from '@/types';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { STATUS_COLORS, formatCurrency, formatDate, formatTime } from '@/lib/utils';
 import { Copy, ExternalLink, Share2, Check, Printer, FileText } from 'lucide-react';
 
 interface Props { order: DeliveryOrder; onClose: () => void; }
 
-function buildTrackingUrl(ulid: string): string {
+function buildTrackingUrl(key: string): string {
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  return `${origin}/track/${ulid}`;
+  return `${origin}/track/${key}`;
 }
+
+const WA_EVENT_LABELS: Record<string, string> = {
+  assigned: 'Driver assigned', arriving: 'Arriving soon', delivered: 'Delivered',
+  failed: 'Delivery problem', failed_admin: 'Admin alert', test: 'Test',
+};
+
+const WA_STATUS_COLORS: Record<string, string> = {
+  queued: 'bg-gray-100 text-gray-600', sent: 'bg-blue-100 text-blue-700', delivered: 'bg-green-100 text-green-700',
+  read: 'bg-green-100 text-green-700', failed: 'bg-red-100 text-red-700', skipped: 'bg-amber-100 text-amber-700',
+  received: 'bg-purple-100 text-purple-700',
+};
 
 function formatWhatsAppPhone(phone: string): string {
   const digits = phone.replace(/\D/g, '');
@@ -82,7 +93,16 @@ export default function OrderDetail({ order, onClose }: Props) {
     queryFn: () => ordersApi.history(order.id),
   });
 
-  const trackingUrl = buildTrackingUrl(order.ulid);
+  // Logged per order by the WhatsApp notifications; empty when the merchant hasn't turned them on
+  const { data: waData } = useQuery({
+    queryKey: ['order-whatsapp', order.id],
+    queryFn: () => whatsappApi.orderMessages(order.id),
+    retry: false,
+  });
+  const waMessages: WaMessageRow[] = waData?.data?.data ?? [];
+
+  // The random token can't be guessed from neighbouring orders; older orders fall back to the ULID
+  const trackingUrl = buildTrackingUrl(order.tracking_token ?? order.ulid);
 
   const handleCopy = () => {
     navigator.clipboard.writeText(trackingUrl).then(() => {
@@ -225,6 +245,30 @@ export default function OrderDetail({ order, onClose }: Props) {
               </span>
             </div>
           </div>
+
+          {waMessages.length > 0 && (
+            <div>
+              <p className="text-xs font-medium text-gray-500 mb-2 uppercase tracking-wide">WhatsApp</p>
+              <div className="space-y-2">
+                {waMessages.map((m) => (
+                  <div key={m.id} className="rounded-md border border-gray-200 px-3 py-2 text-sm">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium text-xs">
+                        {m.direction === 'inbound' ? 'Reply from customer' : WA_EVENT_LABELS[m.event ?? ''] ?? m.event ?? 'Message'}
+                      </span>
+                      <span className={`text-xs px-2 py-0.5 rounded-full ${WA_STATUS_COLORS[m.status] ?? 'bg-gray-100'}`}>{m.status}</span>
+                      <span className="text-gray-400 text-xs ml-auto">
+                        {formatDate(m.read_at ?? m.delivered_at ?? m.sent_at ?? m.failed_at ?? m.created_at, 'dd MMM HH:mm')}
+                      </span>
+                    </div>
+                    {m.wa_id && <p className="text-gray-400 text-xs">+{m.wa_id}</p>}
+                    {m.body && <p className="text-gray-600 text-xs mt-1 whitespace-pre-wrap line-clamp-4">{m.body}</p>}
+                    {m.error_message && <p className="text-red-600 text-xs mt-1">{m.error_code ? `${m.error_code}: ` : ''}{m.error_message}</p>}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {history.length > 0 && (
             <div>

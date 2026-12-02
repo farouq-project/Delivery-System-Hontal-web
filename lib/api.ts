@@ -521,6 +521,23 @@ export const subscriptionApi = {
   getOwn: () => api.get('/subscription'),
 };
 
+// WhatsApp notifications (owner) — everything off until switched on
+export const whatsappApi = {
+  overview:       () => api.get('/whatsapp/settings'),
+  updateSettings: (data: Record<string, unknown>) => api.put('/whatsapp/settings', data),
+  connect:        (data: { phone_number_id: string; waba_id?: string | null; access_token?: string; app_secret?: string }) =>
+    api.post('/whatsapp/account', data),
+  refresh:        () => api.post('/whatsapp/account/refresh'),
+  disconnect:     () => api.delete('/whatsapp/account'),
+  test:           (data: { to: string; template_id?: number | null }) => api.post('/whatsapp/test', data),
+  templates:      () => api.get('/whatsapp/templates'),
+  createTemplate: (data: Record<string, unknown>) => api.post('/whatsapp/templates', data),
+  updateTemplate: (id: number, data: Record<string, unknown>) => api.put(`/whatsapp/templates/${id}`, data),
+  deleteTemplate: (id: number) => api.delete(`/whatsapp/templates/${id}`),
+  syncTemplates:  () => api.post('/whatsapp/templates/sync'),
+  orderMessages:  (orderId: number) => api.get(`/orders/${orderId}/whatsapp-messages`),
+};
+
 // CRM — customer buying habits
 export const crmApi = {
   customerHabits: (refresh = false) =>

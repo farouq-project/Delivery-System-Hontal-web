@@ -13,6 +13,7 @@ import { ClustersTab } from '@/components/settings/clusters-tab';
 import { TrackingTab } from '@/components/settings/tracking-tab';
 import { NotificationsTab } from '@/components/settings/notifications-tab';
 import { BranchesTab } from '@/components/settings/branches-tab';
+import { WhatsAppTab } from '@/components/settings/whatsapp-tab';
 
 const OWNER_ROLES = ['merchant_owner', 'developer', 'super_admin'];
 
@@ -25,6 +26,7 @@ const TABS = [
   { id: 'clusters',      label: 'Clusters' },
   { id: 'tracking',      label: 'Tracking' },
   { id: 'notifications', label: 'Notifications' },
+  { id: 'whatsapp',      label: 'WhatsApp' },
   { id: 'branches',      label: 'Branches' },
 ];
 
@@ -78,6 +80,7 @@ export default function SettingsPage() {
       case 'clusters':      return <ClustersTab />;
       case 'tracking':      return <TrackingTab />;
       case 'notifications': return <NotificationsTab />;
+      case 'whatsapp':      return <WhatsAppTab />;
       case 'branches':      return <BranchesTab />;
       default:              return null;
     }

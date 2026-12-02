@@ -103,6 +103,8 @@ export interface OrderItem {
 export interface DeliveryOrder {
   id: number;
   ulid: string;
+  /** Random token for public tracking links (/track/{token}) */
+  tracking_token?: string | null;
   order_number: string;
   customer_id: number;
   customer_name: string;
@@ -935,4 +937,77 @@ export interface CustomerHabitsResponse {
     never_purchased: number;
   };
   customers: CustomerHabit[];
+}
+
+// WhatsApp notifications — /whatsapp/*
+export type WaEvent = 'assigned' | 'arriving' | 'delivered' | 'failed' | 'failed_admin';
+
+export interface WaSettings {
+  enabled: boolean;
+  notify_assigned: boolean;
+  notify_arriving: boolean;
+  notify_delivered: boolean;
+  notify_failed: boolean;
+  eta_minutes: number;
+  avg_speed_kmh: number;
+  failure_messages: Record<string, string> | null;
+  admin_wa_number: string | null;
+}
+
+export interface WaAccountInfo {
+  id: number;
+  connection_type: string;
+  phone_number_id: string;
+  waba_id: string | null;
+  display_phone_number: string | null;
+  verified_name: string | null;
+  status: 'pending' | 'active' | 'error' | 'disconnected';
+  last_error: string | null;
+  has_access_token: boolean;
+  has_app_secret: boolean;
+  connected_at: string | null;
+  last_webhook_at: string | null;
+}
+
+export interface WaOverview {
+  settings: WaSettings;
+  account: WaAccountInfo | null;
+  webhook: { url: string; verify_token: string | null; platform_secret_present: boolean };
+  events: WaEvent[];
+  variables: string[];
+  admin_variables: string[];
+  failure_reasons: { code: string; label: string; default: string }[];
+  tracking_base_url: string;
+}
+
+export interface WaTemplateRow {
+  id: number;
+  name: string;
+  language: string;
+  category: string | null;
+  event: WaEvent | null;
+  body_text: string | null;
+  parameters: string[] | null;
+  button_url_parameter: string | null;
+  meta_status: string | null;
+  is_active: boolean;
+}
+
+export interface WaMessageRow {
+  id: number;
+  event: WaEvent | 'test' | null;
+  direction: 'outbound' | 'inbound';
+  type: string;
+  template_name: string | null;
+  wa_id: string | null;
+  body: string | null;
+  status: 'queued' | 'sent' | 'delivered' | 'read' | 'failed' | 'skipped' | 'received';
+  error_code: string | null;
+  error_message: string | null;
+  attempts: number;
+  sent_at: string | null;
+  delivered_at: string | null;
+  read_at: string | null;
+  failed_at: string | null;
+  created_at: string;
 }
