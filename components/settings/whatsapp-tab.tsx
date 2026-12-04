@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Copy, Pencil, RefreshCw, Trash2, Plus } from 'lucide-react';
 import { whatsappApi } from '@/lib/api';
 import { getErrorMessage } from '@/lib/utils';
-import type { WaEvent, WaOverview, WaSettings, WaTemplateRow } from '@/types';
+import type { WaAttentionRow, WaEvent, WaOverview, WaSettings, WaTemplateRow } from '@/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,7 +13,7 @@ import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 const EVENT_LABELS: Record<WaEvent, string> = {
-  assigned:     'Driver assigned (with tracking link)',
+  assigned:     'Driver assigned',
   arriving:     'Arriving soon',
   delivered:    'Delivered',
   failed:       'Delivery problem — customer',
@@ -83,6 +83,7 @@ export function WhatsAppTab() {
     <div className="space-y-6">
       <NumberCard overview={data} />
       <NotificationsCard overview={data} />
+      <AutoReplyCard overview={data} />
       <TemplatesCard overview={data} />
       <TestCard overview={data} />
     </div>
@@ -209,7 +210,13 @@ function NotificationsCard({ overview }: { overview: WaOverview }) {
   const [note, setNote] = useState<{ error?: string | null; ok?: string | null }>({});
 
   const save = useMutation({
-    mutationFn: () => whatsappApi.updateSettings({ ...form, admin_wa_number: form.admin_wa_number || null }),
+    // Only this card's fields, so it never overwrites what the auto-reply card saved meanwhile
+    mutationFn: () => whatsappApi.updateSettings({
+      enabled: form.enabled, notify_assigned: form.notify_assigned, notify_arriving: form.notify_arriving,
+      notify_delivered: form.notify_delivered, notify_failed: form.notify_failed, eta_minutes: form.eta_minutes,
+      avg_speed_kmh: form.avg_speed_kmh, stop_minutes: form.stop_minutes, eta_fallback_minutes: form.eta_fallback_minutes,
+      admin_wa_number: form.admin_wa_number || null, failure_messages: form.failure_messages,
+    }),
     onSuccess: (res) => { qc.setQueryData(OVERVIEW_KEY, res.data.data); setForm(res.data.data.settings); setNote({ ok: 'Saved.' }); },
     onError: (err) => setNote({ error: getErrorMessage(err) ?? 'Could not save.' }),
   });
@@ -217,7 +224,7 @@ function NotificationsCard({ overview }: { overview: WaOverview }) {
   const set = (patch: Partial<WaSettings>) => setForm((f) => ({ ...f, ...patch }));
   const connected = overview.account?.status === 'active';
   const events: { key: keyof WaSettings; label: string; sub: string }[] = [
-    { key: 'notify_assigned', label: EVENT_LABELS.assigned, sub: 'When a driver is assigned — includes the live tracking link.' },
+    { key: 'notify_assigned', label: EVENT_LABELS.assigned, sub: 'When a driver is assigned — with the estimated arrival time.' },
     { key: 'notify_arriving', label: EVENT_LABELS.arriving, sub: 'Once per order, when the driver is within the minutes below.' },
     { key: 'notify_delivered', label: EVENT_LABELS.delivered, sub: 'When the driver confirms delivery.' },
     { key: 'notify_failed', label: 'Delivery problem', sub: 'Customer gets the friendly wording below; the admin number gets the driver’s details.' },
@@ -239,20 +246,39 @@ function NotificationsCard({ overview }: { overview: WaOverview }) {
             ))}
           </div>
 
+          <div className="space-y-2">
+            <p className="text-sm font-medium">Estimated arrival</p>
+            <p className="text-xs text-gray-500">
+              From the driver’s GPS through the stops before the order: distance at the average speed, plus the handover time at each
+              earlier stop, rounded to 5 minutes. Without a recent GPS position or a known place in the driver’s route, the fallback is used.
+            </p>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div>
+                <Label htmlFor="wa-speed">Average driver speed (km/h)</Label>
+                <Input id="wa-speed" type="number" min={5} max={80} value={form.avg_speed_kmh} onChange={(e) => set({ avg_speed_kmh: Number(e.target.value) })} />
+              </div>
+              <div>
+                <Label htmlFor="wa-stop">Handover time per stop (minutes)</Label>
+                <Input id="wa-stop" type="number" min={0} max={30} value={form.stop_minutes} onChange={(e) => set({ stop_minutes: Number(e.target.value) })} />
+              </div>
+              <div>
+                <Label htmlFor="wa-fallback">Fallback estimate (minutes)</Label>
+                <Input id="wa-fallback" type="number" min={5} max={240} value={form.eta_fallback_minutes} onChange={(e) => set({ eta_fallback_minutes: Number(e.target.value) })} />
+              </div>
+            </div>
+          </div>
+
           <div className="grid gap-3 sm:grid-cols-3">
             <div>
               <Label htmlFor="wa-eta">“Arriving soon” at (minutes)</Label>
               <Input id="wa-eta" type="number" min={1} max={60} value={form.eta_minutes} onChange={(e) => set({ eta_minutes: Number(e.target.value) })} />
             </div>
-            <div>
-              <Label htmlFor="wa-speed">Average driver speed (km/h)</Label>
-              <Input id="wa-speed" type="number" min={5} max={80} value={form.avg_speed_kmh} onChange={(e) => set({ avg_speed_kmh: Number(e.target.value) })} />
-              <p className="text-[11px] text-gray-400 mt-1">Used to estimate minutes from the driver’s GPS distance.</p>
-            </div>
-            <div>
+            <div className="sm:col-span-2">
               <Label htmlFor="wa-admin">Admin WhatsApp number</Label>
               <Input id="wa-admin" value={form.admin_wa_number ?? ''} placeholder="0812…" onChange={(e) => set({ admin_wa_number: e.target.value })} />
-              <p className="text-[11px] text-gray-400 mt-1">Alerted on every failed delivery (needs an “admin alert” template).</p>
+              <p className="text-[11px] text-gray-400 mt-1">
+                Gets the admin alert template on every failed delivery and for customer questions the auto-reply can’t answer.
+              </p>
             </div>
           </div>
 
@@ -275,6 +301,119 @@ function NotificationsCard({ overview }: { overview: WaOverview }) {
             <Message {...note} />
           </div>
         </form>
+      </CardContent>
+    </Card>
+  );
+}
+
+// ── Auto-reply ────────────────────────────────────────────────────────────────
+
+const ATTENTION_KEY = ['whatsapp', 'attention'];
+
+const ATTENTION_REASONS: Record<string, string> = {
+  no_active_order:       'No order on the way for this number',
+  several_active_orders: 'Several orders on the way',
+  tracking_off:          'Public tracking is switched off',
+};
+
+function AutoReplyCard({ overview }: { overview: WaOverview }) {
+  const qc = useQueryClient();
+  const defaults = overview.auto_reply_defaults;
+  const [enabled, setEnabled] = useState(overview.settings.auto_reply_enabled);
+  const [keywords, setKeywords] = useState((overview.settings.auto_reply_keywords ?? defaults.keywords).join('\n'));
+  const [text, setText] = useState(overview.settings.auto_reply_text ?? defaults.text);
+  const [note, setNote] = useState<{ error?: string | null; ok?: string | null }>({});
+
+  const { data: flagged = [] } = useQuery({
+    queryKey: ATTENTION_KEY,
+    queryFn: async () => (await whatsappApi.attention()).data.data as WaAttentionRow[],
+  });
+
+  const save = useMutation({
+    mutationFn: () => whatsappApi.updateSettings({
+      auto_reply_enabled: enabled,
+      auto_reply_keywords: keywords.split('\n').map((k) => k.trim()).filter(Boolean),
+      auto_reply_text: text,
+    }),
+    onSuccess: (res) => { qc.setQueryData(OVERVIEW_KEY, res.data.data); setNote({ ok: 'Saved.' }); },
+    onError: (err) => setNote({ error: getErrorMessage(err) ?? 'Could not save.' }),
+  });
+  const resolve = useMutation({
+    mutationFn: (id: number) => whatsappApi.resolveAttention(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ATTENTION_KEY }),
+  });
+
+  const preview = text.replaceAll('{link}', `${overview.tracking_base_url}/track/AbC123xyz`);
+
+  return (
+    <Card>
+      <CardHeader className="pb-3 flex flex-row items-center justify-between gap-2 space-y-0">
+        <CardTitle className="text-base">Auto-reply to “where is my order?”</CardTitle>
+        {flagged.length > 0 && (
+          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">{flagged.length} waiting</span>
+        )}
+      </CardHeader>
+      <CardContent>
+        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); setNote({}); save.mutate(); }}>
+          <Toggle checked={enabled} onChange={setEnabled} label="Reply with the tracking link"
+            sub="Only when the customer has exactly one order on the way and wrote in the last 24 hours. At most one reply per order every 10 minutes. Needs the master switch on." />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="wa-keywords">Keywords (one per line)</Label>
+                <button type="button" className="text-xs text-blue-600 hover:underline" onClick={() => setKeywords(defaults.keywords.join('\n'))}>
+                  Reset
+                </button>
+              </div>
+              <textarea id="wa-keywords" rows={6} className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm" value={keywords}
+                onChange={(e) => setKeywords(e.target.value)} />
+              <p className="text-[11px] text-gray-400 mt-1">Matched anywhere in the message, ignoring capitals, spaces and punctuation.</p>
+            </div>
+            <div>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="wa-reply">Reply</Label>
+                <button type="button" className="text-xs text-blue-600 hover:underline" onClick={() => setText(defaults.text)}>
+                  Reset
+                </button>
+              </div>
+              <textarea id="wa-reply" rows={3} maxLength={1000} className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm" value={text}
+                onChange={(e) => setText(e.target.value)} />
+              <p className="text-[11px] text-gray-400 mt-1">{'{link}'} becomes the order’s tracking link.</p>
+              <div className="mt-2 rounded-md border border-green-100 bg-green-50 px-3 py-2 text-sm text-gray-800 whitespace-pre-wrap break-words">
+                <p className="text-[11px] font-medium text-green-700 mb-1">Preview</p>{preview}
+              </div>
+            </div>
+          </div>
+          <p className="text-xs text-gray-500">
+            With no order or several orders on the way there is no reply: the chat is listed below and the admin number gets the admin alert.
+          </p>
+          <div className="flex items-center gap-3">
+            <Button type="submit" disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save auto-reply'}</Button>
+            <Message {...note} />
+          </div>
+        </form>
+
+        {(enabled || flagged.length > 0) && (
+          <div className="mt-5 border-t border-gray-100 pt-4 space-y-2">
+            <p className="text-sm font-medium">Questions waiting for a reply</p>
+            {flagged.length === 0 && <p className="text-xs text-gray-400">Nothing waiting.</p>}
+            {flagged.map((c) => (
+              <div key={c.id} className="flex flex-wrap items-start gap-x-4 gap-y-1 rounded-md border border-gray-200 px-3 py-2 text-sm">
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium">{c.profile_name ?? 'Customer'} <span className="font-normal text-gray-500">+{c.wa_id}</span></p>
+                  <p className="text-xs text-amber-700">{ATTENTION_REASONS[c.reason ?? ''] ?? c.reason}</p>
+                  {c.last_message && <p className="text-xs text-gray-600 mt-0.5 break-words">“{c.last_message}”</p>}
+                </div>
+                <div className="flex items-center gap-2">
+                  {c.flagged_at && <span className="text-xs text-gray-400">{new Date(c.flagged_at).toLocaleString('id-ID')}</span>}
+                  <Button type="button" size="sm" variant="outline" disabled={resolve.isPending} onClick={() => resolve.mutate(c.id)}>
+                    Mark handled
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </CardContent>
     </Card>
   );
@@ -444,14 +583,14 @@ function TemplateDialog({ overview, template, onClose }: { overview: WaOverview;
             </div>
           )}
           <div>
-            <Label htmlFor="tpl-button">Dynamic URL button fills with</Label>
+            <Label htmlFor="tpl-button">Link button (optional)</Label>
             <select id="tpl-button" className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm" value={form.button_url_parameter}
               onChange={(e) => setForm({ ...form, button_url_parameter: e.target.value })}>
-              <option value="">No dynamic button</option>
+              <option value="">No button</option>
               {variables.map((v) => <option key={v} value={v}>{v}</option>)}
             </select>
             <p className="text-[11px] text-gray-400 mt-1">
-              For the tracking button, set the button URL in Meta to {overview.tracking_base_url}/track/{'{{1}}'} and choose tracking_token here.
+              Only if the template in Meta has a dynamic URL button: its URL must be {overview.tracking_base_url}/track/{'{{1}}'}; choose tracking_token here.
             </p>
           </div>
           {form.body_text && (

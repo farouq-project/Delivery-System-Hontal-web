@@ -17,7 +17,8 @@ function buildTrackingUrl(key: string): string {
 
 const WA_EVENT_LABELS: Record<string, string> = {
   assigned: 'Driver assigned', arriving: 'Arriving soon', delivered: 'Delivered',
-  failed: 'Delivery problem', failed_admin: 'Admin alert', test: 'Test',
+  failed: 'Delivery problem', failed_admin: 'Admin alert', test: 'Test', auto_reply: 'Auto-reply (tracking link)',
+  inquiry_admin: 'Admin alert (customer question)',
 };
 
 const WA_STATUS_COLORS: Record<string, string> = {
@@ -254,7 +255,7 @@ export default function OrderDetail({ order, onClose }: Props) {
                   <div key={m.id} className="rounded-md border border-gray-200 px-3 py-2 text-sm">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium text-xs">
-                        {m.direction === 'inbound' ? 'Reply from customer' : WA_EVENT_LABELS[m.event ?? ''] ?? m.event ?? 'Message'}
+                        {m.direction === 'inbound' ? 'Message from customer' : WA_EVENT_LABELS[m.event ?? ''] ?? m.event ?? 'Message'}
                       </span>
                       <span className={`text-xs px-2 py-0.5 rounded-full ${WA_STATUS_COLORS[m.status] ?? 'bg-gray-100'}`}>{m.status}</span>
                       <span className="text-gray-400 text-xs ml-auto">

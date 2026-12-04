@@ -950,8 +950,13 @@ export interface WaSettings {
   notify_failed: boolean;
   eta_minutes: number;
   avg_speed_kmh: number;
+  stop_minutes: number;
+  eta_fallback_minutes: number;
   failure_messages: Record<string, string> | null;
   admin_wa_number: string | null;
+  auto_reply_enabled: boolean;
+  auto_reply_keywords: string[] | null; // null = the defaults
+  auto_reply_text: string | null;       // null = the default reply
 }
 
 export interface WaAccountInfo {
@@ -978,6 +983,18 @@ export interface WaOverview {
   admin_variables: string[];
   failure_reasons: { code: string; label: string; default: string }[];
   tracking_base_url: string;
+  auto_reply_defaults: { keywords: string[]; text: string };
+  attention_count: number;
+}
+
+export interface WaAttentionRow {
+  id: number;
+  wa_id: string;
+  profile_name: string | null;
+  reason: 'no_active_order' | 'several_active_orders' | 'tracking_off' | null;
+  flagged_at: string | null;
+  last_inbound_at: string | null;
+  last_message: string | null;
 }
 
 export interface WaTemplateRow {
@@ -995,7 +1012,7 @@ export interface WaTemplateRow {
 
 export interface WaMessageRow {
   id: number;
-  event: WaEvent | 'test' | null;
+  event: WaEvent | 'test' | 'auto_reply' | 'inquiry_admin' | null;
   direction: 'outbound' | 'inbound';
   type: string;
   template_name: string | null;

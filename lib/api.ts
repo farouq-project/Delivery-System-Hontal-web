@@ -535,6 +535,8 @@ export const whatsappApi = {
   updateTemplate: (id: number, data: Record<string, unknown>) => api.put(`/whatsapp/templates/${id}`, data),
   deleteTemplate: (id: number) => api.delete(`/whatsapp/templates/${id}`),
   syncTemplates:  () => api.post('/whatsapp/templates/sync'),
+  attention:      () => api.get('/whatsapp/attention'),
+  resolveAttention: (conversationId: number) => api.post(`/whatsapp/conversations/${conversationId}/resolve`),
   orderMessages:  (orderId: number) => api.get(`/orders/${orderId}/whatsapp-messages`),
 };
 
