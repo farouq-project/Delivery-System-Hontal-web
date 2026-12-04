@@ -940,7 +940,7 @@ export interface CustomerHabitsResponse {
 }
 
 // WhatsApp notifications — /whatsapp/*
-export type WaEvent = 'assigned' | 'arriving' | 'delivered' | 'failed' | 'failed_admin';
+export type WaEvent = 'assigned' | 'arriving' | 'delivered' | 'failed' | 'failed_admin' | 'inquiry_admin';
 
 export interface WaSettings {
   enabled: boolean;
@@ -981,6 +981,7 @@ export interface WaOverview {
   events: WaEvent[];
   variables: string[];
   admin_variables: string[];
+  inquiry_variables: string[];
   failure_reasons: { code: string; label: string; default: string }[];
   tracking_base_url: string;
   auto_reply_defaults: { keywords: string[]; text: string };
@@ -1012,7 +1013,7 @@ export interface WaTemplateRow {
 
 export interface WaMessageRow {
   id: number;
-  event: WaEvent | 'test' | 'auto_reply' | 'inquiry_admin' | null;
+  event: WaEvent | 'test' | 'auto_reply' | null;
   direction: 'outbound' | 'inbound';
   type: string;
   template_name: string | null;

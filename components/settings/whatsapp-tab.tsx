@@ -18,6 +18,7 @@ const EVENT_LABELS: Record<WaEvent, string> = {
   delivered:    'Delivered',
   failed:       'Delivery problem — customer',
   failed_admin: 'Delivery problem — admin alert',
+  inquiry_admin: 'Customer question — admin alert',
 };
 
 const STATUS_STYLE: Record<string, string> = {
@@ -385,7 +386,7 @@ function AutoReplyCard({ overview }: { overview: WaOverview }) {
             </div>
           </div>
           <p className="text-xs text-gray-500">
-            With no order or several orders on the way there is no reply: the chat is listed below and the admin number gets the admin alert.
+            With no order or several orders on the way there is no reply: the chat is listed below and the admin number gets the question alert template.
           </p>
           <div className="flex items-center gap-3">
             <Button type="submit" disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save auto-reply'}</Button>
@@ -441,8 +442,11 @@ function TemplatesCard({ overview }: { overview: WaOverview }) {
   });
 
   // The admin alert is optional: only expected once an admin number is set
+  // Admin alerts are only expected once an admin number is set; questions only with the auto-reply on
+  // (without a question template the failed-delivery admin template is used)
   const missing = overview.events
     .filter((e) => e !== 'failed_admin' || overview.settings.admin_wa_number)
+    .filter((e) => e !== 'inquiry_admin' || (overview.settings.admin_wa_number && overview.settings.auto_reply_enabled))
     .filter((e) => !templates.some((t) => t.event === e && t.is_active));
 
   return (
@@ -514,6 +518,7 @@ const SAMPLE: Record<string, string> = {
   tracking_url: 'https://app.hontal.id/track/AbC123', tracking_token: 'AbC123', eta_minutes: '5',
   failure_reason: 'kurir kami belum menemukan alamat pengiriman', products: 'Air Mineral Galon 19L x2', order_value: 'Rp 44.000',
   failure_detail: 'Address not found', customer_phone: '0812-0000-0000', delivery_address: 'Jl. Contoh No. 1',
+  customer_contact: 'Sari (0812-0000-0000)', customer_question: 'Kak, pesanan saya sampai mana ya?',
 };
 
 function TemplateDialog({ overview, template, onClose }: { overview: WaOverview; template: WaTemplateRow | null; onClose: () => void }) {
@@ -527,7 +532,9 @@ function TemplateDialog({ overview, template, onClose }: { overview: WaOverview;
 
   // One variable per {{n}} in the body
   const slots = useMemo(() => Math.max(0, ...[...form.body_text.matchAll(/\{\{(\d+)\}\}/g)].map((m) => Number(m[1]))), [form.body_text]);
-  const variables = form.event === 'failed_admin' ? [...overview.variables, ...overview.admin_variables] : overview.variables;
+  const variables = form.event === 'inquiry_admin' ? [...overview.inquiry_variables, ...overview.variables, ...overview.admin_variables]
+    : form.event === 'failed_admin' ? [...overview.variables, ...overview.admin_variables]
+    : overview.variables;
   const params = Array.from({ length: slots }, (_, i) => form.parameters[i] ?? '');
   const preview = form.body_text.replace(/\{\{(\d+)\}\}/g, (m, n) => SAMPLE[params[Number(n) - 1]] ?? m);
 
