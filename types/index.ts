@@ -961,6 +961,12 @@ export interface WaSettings {
   alert_push: boolean;
   alert_email: boolean;
   alert_emails: string[] | null;
+  /** Alert the admins when a customer's message waits this long for a reply */
+  unanswered_alert_enabled: boolean;
+  unanswered_minutes: number;
+  quiet_hours_enabled: boolean;
+  quiet_start: string | null; // "21:00", merchant's local time
+  quiet_end: string | null;
 }
 
 export interface WaAccountInfo {
@@ -1015,11 +1021,17 @@ export interface WaAttentionRow {
   latest_at: string;
   /** The latest reply sent from the WhatsApp Business app to this customer */
   last_app_reply: { body: string | null; at: string } | null;
+  /** Since when the customer has been waiting for a reply */
+  waiting_since: string;
+  /** How the admins were alerted about this customer, per channel */
+  alert_channels: { channel: 'in_app' | 'push' | 'email' | 'whatsapp'; status: string; error: string | null }[];
+  /** Quiet hours: the unanswered alert goes out at this time if still unanswered */
+  alert_held_until: string | null;
   questions: {
     id: number;
     body: string | null;
     received_at: string;
-    reason: 'no_active_order' | 'several_active_orders' | 'tracking_off' | null;
+    reason: 'no_active_order' | 'several_active_orders' | 'tracking_off' | 'unanswered' | null;
     /** The admin alert sent for it (none when an earlier alert covered it) */
     alert: { status: WaMessageRow['status']; error: string | null; error_code: string | null } | null;
   }[];
@@ -1060,7 +1072,7 @@ export interface WaMessageRow {
 /** An admin alert in the dashboard bell */
 export interface AdminAlertRow {
   id: number;
-  kind: 'question' | 'failed_delivery' | 'test';
+  kind: 'question' | 'unanswered' | 'failed_delivery' | 'test';
   title: string;
   body: string;
   url: string | null;

@@ -86,6 +86,7 @@ export function WhatsAppTab() {
       <NumberCard overview={data} />
       <NotificationsCard overview={data} />
       <AlertChannelsCard overview={data} />
+      <UnansweredCard overview={data} />
       <AutoReplyCard overview={data} />
       <TemplatesCard overview={data} />
       <TestCard overview={data} />
@@ -317,6 +318,7 @@ function NotificationsCard({ overview }: { overview: WaOverview }) {
 const ATTENTION_KEY = ['whatsapp', 'attention'];
 
 const ATTENTION_REASONS: Record<string, string> = {
+  unanswered:            'No reply yet',
   no_active_order:       'No order on the way for this number',
   several_active_orders: 'Several orders on the way',
   tracking_off:          'Public tracking is switched off',
@@ -418,6 +420,12 @@ function AutoReplyCard({ overview }: { overview: WaOverview }) {
                     Mark handled
                   </Button>
                 </div>
+                <p className="mt-0.5 text-[11px] text-gray-500">
+                  Waiting since {formatInZone(c.waiting_since, overview.timezone)}
+                  {c.alert_held_until
+                    ? <> · <span className="text-amber-700">alert held until {formatInZone(c.alert_held_until, overview.timezone)} (quiet hours)</span></>
+                    : c.alert_channels.length > 0 && <> · <ChannelStatus channels={c.alert_channels} /></>}
+                </p>
                 {c.last_app_reply && (
                   <p className="mt-1 text-[11px] text-blue-700 break-words">
                     Last reply from the WhatsApp app, {formatInZone(c.last_app_reply.at, overview.timezone)}: “{c.last_app_reply.body}”
@@ -429,7 +437,7 @@ function AutoReplyCard({ overview }: { overview: WaOverview }) {
                       <p className="text-xs text-gray-700 break-words">“{q.body}”</p>
                       <p className="text-[11px] text-gray-400">
                         {formatInZone(q.received_at, overview.timezone)} · <span className="text-amber-700">{ATTENTION_REASONS[q.reason ?? ''] ?? q.reason}</span>
-                        {' · '}<AlertStatus alert={q.alert} />
+                        {c.alert_channels.length === 0 && <>{' · '}<AlertStatus alert={q.alert} /></>}
                       </p>
                     </li>
                   ))}
@@ -610,6 +618,78 @@ function AlertChannelsCard({ overview }: { overview: WaOverview }) {
 
           <div className="flex items-center gap-3">
             <Button type="submit" disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save alerts'}</Button>
+            <Message {...note} />
+          </div>
+        </form>
+      </CardContent>
+    </Card>
+  );
+}
+
+const CHANNEL_NAMES: Record<string, string> = { in_app: 'bell', push: 'push', email: 'email', whatsapp: 'WhatsApp' };
+
+/** How the admins were alerted about a waiting customer: "alerted by bell, push · WhatsApp not sent: …" */
+function ChannelStatus({ channels }: { channels: WaAttentionRow['alert_channels'] }) {
+  const ok = channels.filter((c) => !['failed', 'skipped'].includes(c.status));
+  const bad = channels.filter((c) => ['failed', 'skipped'].includes(c.status));
+  return (
+    <>
+      {ok.length > 0 && <span className="text-green-700">admin alerted by {ok.map((c) => CHANNEL_NAMES[c.channel] ?? c.channel).join(', ')}</span>}
+      {bad.map((c) => (
+        <span key={c.channel} className="text-red-600">
+          {ok.length > 0 || bad[0] !== c ? ' · ' : ''}{CHANNEL_NAMES[c.channel] ?? c.channel} {c.status === 'skipped' ? 'not sent' : 'failed'}{c.error ? `: ${c.error}` : ''}
+        </span>
+      ))}
+    </>
+  );
+}
+
+// ── Unanswered messages ───────────────────────────────────────────────────────
+
+function UnansweredCard({ overview }: { overview: WaOverview }) {
+  const qc = useQueryClient();
+  const s = overview.settings;
+  const [form, setForm] = useState({
+    unanswered_alert_enabled: s.unanswered_alert_enabled, unanswered_minutes: s.unanswered_minutes,
+    quiet_hours_enabled: s.quiet_hours_enabled, quiet_start: s.quiet_start ?? '21:00', quiet_end: s.quiet_end ?? '07:00',
+  });
+  const [note, setNote] = useState<{ error?: string | null; ok?: string | null }>({});
+  const save = useMutation({
+    mutationFn: () => whatsappApi.updateSettings(form),
+    onSuccess: (res) => { qc.setQueryData(OVERVIEW_KEY, res.data.data); setNote({ ok: 'Saved.' }); },
+    onError: (err) => setNote({ error: getErrorMessage(err) ?? 'Could not save.' }),
+  });
+
+  return (
+    <Card>
+      <CardHeader className="pb-3"><CardTitle className="text-base">Unanswered messages</CardTitle></CardHeader>
+      <CardContent>
+        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); setNote({}); save.mutate(); }}>
+          <Toggle checked={form.unanswered_alert_enabled} onChange={(v) => setForm({ ...form, unanswered_alert_enabled: v })}
+            label="Alert when a customer waits for a reply"
+            sub="One alert per waiting customer, through the admin alert channels above. A reply from the WhatsApp Business app, a Hontal auto-reply or “Mark handled” counts as an answer; order notifications don’t. Messages that only say thanks or ok, emoji and stickers don’t alert." />
+          {form.unanswered_alert_enabled && (
+            <div className="ml-[3.25rem] space-y-3">
+              <div className="flex items-center gap-2 text-sm">
+                <Label htmlFor="wa-unanswered-min">Alert after</Label>
+                <Input id="wa-unanswered-min" type="number" min={2} max={240} className="w-20" value={form.unanswered_minutes}
+                  onChange={(e) => setForm({ ...form, unanswered_minutes: Number(e.target.value) })} />
+                <span className="text-gray-500">minutes without a reply</span>
+              </div>
+              <Toggle checked={form.quiet_hours_enabled} onChange={(v) => setForm({ ...form, quiet_hours_enabled: v })} label="Quiet hours"
+                sub={`No alerts in this window (${zoneLabel(overview.timezone)}); they go out when it ends, if the customer is still waiting.`} />
+              {form.quiet_hours_enabled && (
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <Label htmlFor="wa-quiet-start">From</Label>
+                  <Input id="wa-quiet-start" type="time" className="w-28" value={form.quiet_start} onChange={(e) => setForm({ ...form, quiet_start: e.target.value })} />
+                  <Label htmlFor="wa-quiet-end">to</Label>
+                  <Input id="wa-quiet-end" type="time" className="w-28" value={form.quiet_end} onChange={(e) => setForm({ ...form, quiet_end: e.target.value })} />
+                </div>
+              )}
+            </div>
+          )}
+          <div className="flex items-center gap-3">
+            <Button type="submit" disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save'}</Button>
             <Message {...note} />
           </div>
         </form>
