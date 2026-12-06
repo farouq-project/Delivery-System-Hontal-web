@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { useAuthStore } from '@/store/auth';
 import { featuresApi } from '@/lib/api';
@@ -30,9 +31,20 @@ const TABS = [
   { id: 'branches',      label: 'Branches' },
 ];
 
-export default function SettingsPage() {
+export default function SettingsPageWrapper() {
+  return <Suspense><SettingsPage /></Suspense>;
+}
+
+function SettingsPage() {
   const user = useAuthStore((s) => s.user);
-  const [activeTab, setActiveTab] = useState('profile');
+  // The open tab lives in the URL (?tab=whatsapp): it survives a refresh and the back button returns to the previous tab.
+  // history.pushState (kept in sync with useSearchParams by Next) rather than router.push, which does nothing when the
+  // page was opened with ?tab= already in the URL.
+  const requested = useSearchParams().get('tab');
+  const activeTab = TABS.some((t) => t.id === requested) ? (requested as string) : 'profile';
+  const setActiveTab = (id: string) => {
+    if (id !== activeTab) window.history.pushState(null, '', `?tab=${id}`);
+  };
 
   const { data: featuresRes, isLoading: featuresLoading } = useQuery({
     queryKey: ['features'],

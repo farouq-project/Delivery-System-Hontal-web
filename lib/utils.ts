@@ -83,6 +83,15 @@ export function zoneLabel(timeZone = 'Asia/Jakarta'): string {
   }
 }
 
+/** A driver's GPS counts as off after this long without a position (the API's whatsapp.position_max_age_minutes). */
+export const GPS_STALE_MINUTES = 15;
+
+export function isGpsStale(lastSeen: string | null | undefined, now: number = Date.now()): boolean {
+  if (!lastSeen) return true;
+  const at = new Date(lastSeen).getTime();
+  return Number.isNaN(at) || now - at > GPS_STALE_MINUTES * 60_000;
+}
+
 export function formatTime(time: string | null | undefined): string {
   if (!time) return '-';
   return time.substring(0, 5);

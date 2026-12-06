@@ -540,6 +540,19 @@ export const whatsappApi = {
   orderMessages:  (orderId: number) => api.get(`/orders/${orderId}/whatsapp-messages`),
 };
 
+// Admin alerts: the dashboard bell and web push devices
+export const alertsApi = {
+  list:     () => api.get('/alerts'),
+  markRead: (ids?: number[]) => api.post('/alerts/read', ids ? { ids } : {}),
+};
+
+export const pushApi = {
+  key:         () => api.get('/push/key'),
+  subscribe:   (subscription: PushSubscriptionJSON) => api.post('/push/subscriptions', subscription),
+  unsubscribe: (endpoint: string) => api.delete('/push/subscriptions', { data: { endpoint } }),
+  test:        () => api.post('/push/test'),
+};
+
 // CRM — customer buying habits
 export const crmApi = {
   customerHabits: (refresh = false) =>

@@ -7,6 +7,7 @@ import { Sidebar } from '@/components/layout/sidebar';
 import { Footer } from '@/components/layout/footer';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Menu } from 'lucide-react';
+import { AlertBell } from '@/components/alerts/alert-bell';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: 1 } },
@@ -41,6 +42,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               <Menu className="h-5 w-5" />
             </button>
             <h1 className="font-bold text-lg">Hontal</h1>
+            <div className="ml-auto">
+              <AlertBell />
+            </div>
           </header>
           <main className="flex-1 overflow-auto">
             {children}

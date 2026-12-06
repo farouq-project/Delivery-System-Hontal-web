@@ -150,7 +150,7 @@ export interface RouteStop {
 
 export interface RouteAssignment {
   id: number;
-  driver: Pick<Driver, 'id' | 'driver_name' | 'phone' | 'status' | 'current_lat' | 'current_lng'> | null;
+  driver: Pick<Driver, 'id' | 'driver_name' | 'phone' | 'status' | 'current_lat' | 'current_lng' | 'last_seen'> | null;
   stops: RouteStop[];
   total_distance_m: number;
   total_stops: number;
@@ -957,6 +957,10 @@ export interface WaSettings {
   auto_reply_enabled: boolean;
   auto_reply_keywords: string[] | null; // null = the defaults
   auto_reply_text: string | null;       // null = the default reply
+  alert_in_app: boolean;
+  alert_push: boolean;
+  alert_email: boolean;
+  alert_emails: string[] | null;
 }
 
 export interface WaAccountInfo {
@@ -972,6 +976,15 @@ export interface WaAccountInfo {
   has_app_secret: boolean;
   connected_at: string | null;
   last_webhook_at: string | null;
+  /** Coexistence: the number is also used in the WhatsApp Business app */
+  is_on_biz_app: boolean | null;
+  platform_type: string | null;
+  number_status: string | null;
+  /** An app is subscribed to the WhatsApp Business Account's webhooks (needed for inbound messages) */
+  webhook_subscribed: boolean | null;
+  subscribed_apps: string[] | null;
+  subscription_error: string | null;
+  checked_at: string | null;
 }
 
 export interface WaOverview {
@@ -990,6 +1003,7 @@ export interface WaOverview {
   admin_number_is_business: boolean;
   /** The merchant's time zone; all WhatsApp times are shown in it */
   timezone: string;
+  alert_channels: { push_configured: boolean; email_configured: boolean; push_devices: number; recipients: number };
 }
 
 /** A customer with questions the auto-reply could not answer, each kept with its own time */
@@ -999,6 +1013,8 @@ export interface WaAttentionRow {
   profile_name: string | null;
   customer_name: string | null;
   latest_at: string;
+  /** The latest reply sent from the WhatsApp Business app to this customer */
+  last_app_reply: { body: string | null; at: string } | null;
   questions: {
     id: number;
     body: string | null;
@@ -1038,5 +1054,16 @@ export interface WaMessageRow {
   delivered_at: string | null;
   read_at: string | null;
   failed_at: string | null;
+  created_at: string;
+}
+
+/** An admin alert in the dashboard bell */
+export interface AdminAlertRow {
+  id: number;
+  kind: 'question' | 'failed_delivery' | 'test';
+  title: string;
+  body: string;
+  url: string | null;
+  read_at: string | null;
   created_at: string;
 }

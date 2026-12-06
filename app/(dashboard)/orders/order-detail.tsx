@@ -5,7 +5,8 @@ import { useQuery } from '@tanstack/react-query';
 import { ordersApi, whatsappApi } from '@/lib/api';
 import { DeliveryOrder, WaMessageRow } from '@/types';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { STATUS_COLORS, formatCurrency, formatDate, formatInZone, formatTime, zoneLabel } from '@/lib/utils';
+import { STATUS_COLORS, formatCurrency, formatDate, formatInZone, formatTime, isGpsStale, zoneLabel } from '@/lib/utils';
+import { useAuthStore } from '@/store/auth';
 import { Copy, ExternalLink, Share2, Check, Printer, FileText } from 'lucide-react';
 
 interface Props { order: DeliveryOrder; onClose: () => void; }
@@ -101,7 +102,12 @@ export default function OrderDetail({ order, onClose }: Props) {
     retry: false,
   });
   const waMessages: WaMessageRow[] = waData?.data?.data ?? [];
-  const waZone: string = waData?.data?.timezone ?? 'Asia/Jakarta'; // the merchant's zone, whatever the browser's is
+  const merchantZone = useAuthStore((s) => s.user?.merchant?.timezone) ?? 'Asia/Jakarta';
+  const waZone: string = waData?.data?.timezone ?? merchantZone; // the merchant's zone, whatever the browser's is
+
+  // On the way, but the driver's app sends no GPS: no "arriving soon" message, and estimates fall back
+  const [openedAt] = useState(() => Date.now());
+  const gpsOff = ['assigned', 'in_progress'].includes(order.status) && !!order.driver && isGpsStale(order.driver.last_seen, openedAt);
 
   // The random token can't be guessed from neighbouring orders; older orders fall back to the ULID
   const trackingUrl = buildTrackingUrl(order.tracking_token ?? order.ulid);
@@ -145,6 +151,15 @@ export default function OrderDetail({ order, onClose }: Props) {
             </span>
             <span className="text-sm text-gray-500">{formatDate(order.order_created_at)}</span>
           </div>
+
+          {gpsOff && (
+            <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              {order.driver?.driver_name}’s GPS is off
+              {order.driver?.last_seen ? ` since ${formatInZone(order.driver.last_seen, merchantZone)} ${zoneLabel(merchantZone)}` : ' (no location received yet)'}.
+              The “arriving soon” WhatsApp message can’t be sent and arrival estimates use the fallback. Ask the driver to keep the
+              Hontal Driver app open.
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-3 text-sm">
             <div>

@@ -20,7 +20,12 @@ interface TrackingData {
   driver_name?: string | null;
   notes?: string | null;
   predicted_delivery_time?: string | null;
-  prediction_source?: 'route' | 'customer_history' | 'merchant_average' | null;
+  prediction_source?: 'route' | 'customer_history' | 'merchant_average' | 'live_gps' | 'fallback' | null;
+  /** Minutes from now when the driver's GPS isn't live (the same fallback as the WhatsApp message) */
+  eta_minutes?: number | null;
+  /** When the driver's location was last received, and whether that is recent */
+  driver_location_at?: string | null;
+  driver_location_live?: boolean | null;
   /** Undelivered stops before this one on the driver's route */
   stops_before?: number | null;
   timezone?: string;
@@ -135,7 +140,7 @@ export default function TrackingPage() {
                           <Clock className="h-3.5 w-3.5" />
                           Estimated arrival {formatEstimate(data.predicted_delivery_time, data.timezone)}
                         </p>
-                        {data.prediction_source === 'route' && data.stops_before != null && (
+                        {(data.prediction_source === 'route' || data.prediction_source === 'live_gps') && data.stops_before != null && (
                           <p className="text-xs text-gray-400 mt-0.5">
                             {data.stops_before === 0
                               ? 'Your order is the driver’s next stop'
@@ -143,6 +148,11 @@ export default function TrackingPage() {
                           </p>
                         )}
                       </>
+                    ) : data.prediction_source === 'fallback' && data.eta_minutes ? (
+                      <p className="text-sm text-gray-500 flex items-center gap-1 mt-0.5">
+                        <Clock className="h-3.5 w-3.5" />
+                        Estimasi sekitar {data.eta_minutes} menit
+                      </p>
                     ) : data.estimated_arrival ? (
                       <p className="text-sm text-gray-500 flex items-center gap-1 mt-0.5">
                         <Clock className="h-3.5 w-3.5" />
@@ -151,6 +161,11 @@ export default function TrackingPage() {
                     ) : null}
                     {data.driver_name && (
                       <p className="text-sm text-gray-500 mt-0.5">Driver: {data.driver_name}</p>
+                    )}
+                    {data.driver_location_live === false && data.driver_location_at && (
+                      <p className="text-xs text-amber-700 mt-0.5">
+                        Lokasi kurir tidak live · lokasi terakhir {formatEstimate(data.driver_location_at, data.timezone).replace('around ', '')}
+                      </p>
                     )}
                   </div>
                 </div>

@@ -10,6 +10,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/store/auth';
+import { AlertBell } from '@/components/alerts/alert-bell';
 import { authApi, featuresApi } from '@/lib/api';
 import { useState } from 'react';
 import { InstallButton } from './install-button';
@@ -95,6 +96,11 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
             <div>
               <h1 className="font-bold text-lg">Hontal</h1>
               <p className="text-xs text-gray-400">{user?.merchant?.company_name ?? 'Delivery Platform'}</p>
+            </div>
+          )}
+          {!collapsed && (
+            <div className="hidden md:block ml-auto mr-2">
+              <AlertBell />
             </div>
           )}
           <button onClick={() => setCollapsed(!collapsed)} className="hidden md:block p-1 rounded hover:bg-gray-700">

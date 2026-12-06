@@ -46,7 +46,7 @@ function OrdersPage() {
   const canViewPOD      = canEditAssigned;
   const cashierName = useCashierStore((s) => s.cashierName);
   const setCashierName = useCashierStore((s) => s.setCashierName);
-  const [search, setSearch]     = useState('');
+  const [search, setSearch]     = useState(() => searchParams.get('search') ?? '');
   const [status, setStatus]     = useState(() => searchParams.get('status') ?? 'all');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo]     = useState('');

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { routesApi } from '@/lib/api';
 import { Route, RouteAssignment, RouteStop } from '@/types';
-import { STATUS_COLORS, DRIVER_STATUS_COLORS, formatTime, VIP_COLORS, getErrorMessage } from '@/lib/utils';
+import { STATUS_COLORS, DRIVER_STATUS_COLORS, formatInZone, formatTime, isGpsStale, VIP_COLORS, getErrorMessage } from '@/lib/utils';
 import { Lock, Trash2, X } from 'lucide-react';
 
 interface Props { route: Route; }
@@ -73,6 +73,10 @@ interface ColumnProps {
 function AssignmentColumn({ assignment, isLocked, onRemove, onToggleLock }: ColumnProps) {
   const stops = [...assignment.stops].sort((a, b) => a.stop_sequence - b.stop_sequence);
   const delivered = stops.filter((s) => s.order?.status === 'delivered').length;
+  // Stops still to deliver while the driver's app sends no GPS: no "arriving soon" messages
+  const [shownAt] = useState(() => Date.now());
+  const open = stops.some((s) => s.order && ['assigned', 'in_progress'].includes(s.order.status));
+  const gpsOff = open && isGpsStale(assignment.driver.last_seen, shownAt);
 
   return (
     <div className="w-[82vw] max-w-80 sm:w-80 flex-shrink-0 bg-gray-50 rounded-lg border mx-1.5 sm:mx-2 flex flex-col max-h-full min-h-0">
@@ -87,6 +91,11 @@ function AssignmentColumn({ assignment, isLocked, onRemove, onToggleLock }: Colu
             {assignment.driver.status.replace('_', ' ')}
           </span>
         </div>
+        {gpsOff && (
+          <p className="mt-1.5 rounded bg-amber-50 border border-amber-200 px-2 py-1 text-[11px] text-amber-800">
+            GPS off{assignment.driver.last_seen ? ` since ${formatInZone(assignment.driver.last_seen)}` : ''} — “arriving soon” can’t be sent
+          </p>
+        )}
         <div className="flex gap-3 mt-2 text-xs text-gray-500">
           <span>{stops.length} stops</span>
           <span>{delivered} done</span>

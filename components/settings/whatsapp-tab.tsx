@@ -1,9 +1,10 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Copy, Pencil, RefreshCw, Trash2, Plus } from 'lucide-react';
-import { whatsappApi } from '@/lib/api';
+import { pushApi, whatsappApi } from '@/lib/api';
+import { disablePush, enablePush, pushState, type PushState } from '@/lib/push';
 import { formatInZone, getErrorMessage, zoneLabel } from '@/lib/utils';
 import type { WaAttentionRow, WaEvent, WaOverview, WaSettings, WaTemplateRow } from '@/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -84,6 +85,7 @@ export function WhatsAppTab() {
     <div className="space-y-6">
       <NumberCard overview={data} />
       <NotificationsCard overview={data} />
+      <AlertChannelsCard overview={data} />
       <AutoReplyCard overview={data} />
       <TemplatesCard overview={data} />
       <TestCard overview={data} />
@@ -143,9 +145,15 @@ function NumberCard({ overview }: { overview: WaOverview }) {
             {account.last_webhook_at && (
               <span className="text-gray-400 text-xs">Last webhook {formatInZone(account.last_webhook_at, overview.timezone)} {zoneLabel(overview.timezone)}</span>
             )}
+            {account.is_on_biz_app != null && (
+              <span className={`rounded-full px-2 py-0.5 text-xs ${account.is_on_biz_app ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-600'}`}>
+                {account.is_on_biz_app ? 'Also in the WhatsApp Business app' : 'Cloud API only'}
+              </span>
+            )}
             {account.last_error && <p className="w-full text-xs text-red-600">{account.last_error}</p>}
           </div>
         )}
+        {account && <SetupChecklist overview={overview} />}
 
         {editing ? (
           <form className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); setNote({}); connect.mutate(); }}>
@@ -194,7 +202,9 @@ function NumberCard({ overview }: { overview: WaOverview }) {
             <p className="text-sm font-medium">Webhook (delivery status and replies)</p>
             <p className="text-xs text-gray-500">
               In Meta for Developers → WhatsApp → Configuration, set the callback URL and verify token below, then subscribe to the
-              <code className="mx-1">messages</code> field.
+              <code className="mx-1">messages</code> field{account.is_on_biz_app ? (
+                <> and the <code className="mx-1">smb_message_echoes</code> field (replies you send from the WhatsApp Business app)</>
+              ) : null}.
             </p>
             <CopyField label="Callback URL" value={overview.webhook.url} />
             {overview.webhook.verify_token && <CopyField label="Verify token" value={overview.webhook.verify_token} />}
@@ -218,7 +228,7 @@ function NotificationsCard({ overview }: { overview: WaOverview }) {
       enabled: form.enabled, notify_assigned: form.notify_assigned, notify_arriving: form.notify_arriving,
       notify_delivered: form.notify_delivered, notify_failed: form.notify_failed, eta_minutes: form.eta_minutes,
       avg_speed_kmh: form.avg_speed_kmh, stop_minutes: form.stop_minutes, eta_fallback_minutes: form.eta_fallback_minutes,
-      admin_wa_number: form.admin_wa_number || null, failure_messages: form.failure_messages,
+      failure_messages: form.failure_messages,
     }),
     onSuccess: (res) => { qc.setQueryData(OVERVIEW_KEY, res.data.data); setForm(res.data.data.settings); setNote({ ok: 'Saved.' }); },
     onError: (err) => setNote({ error: getErrorMessage(err) ?? 'Could not save.' }),
@@ -230,7 +240,7 @@ function NotificationsCard({ overview }: { overview: WaOverview }) {
     { key: 'notify_assigned', label: EVENT_LABELS.assigned, sub: 'When a driver is assigned — with the estimated arrival time.' },
     { key: 'notify_arriving', label: EVENT_LABELS.arriving, sub: 'Once per order, when the driver is within the minutes below.' },
     { key: 'notify_delivered', label: EVENT_LABELS.delivered, sub: 'When the driver confirms delivery.' },
-    { key: 'notify_failed', label: 'Delivery problem', sub: 'Customer gets the friendly wording below; the admin number gets the driver’s details.' },
+    { key: 'notify_failed', label: 'Delivery problem', sub: 'Customer gets the friendly wording below; admins get an alert with the driver’s details.' },
   ];
 
   return (
@@ -275,19 +285,6 @@ function NotificationsCard({ overview }: { overview: WaOverview }) {
             <div>
               <Label htmlFor="wa-eta">“Arriving soon” at (minutes)</Label>
               <Input id="wa-eta" type="number" min={1} max={60} value={form.eta_minutes} onChange={(e) => set({ eta_minutes: Number(e.target.value) })} />
-            </div>
-            <div className="sm:col-span-2">
-              <Label htmlFor="wa-admin">Admin WhatsApp number</Label>
-              <Input id="wa-admin" value={form.admin_wa_number ?? ''} placeholder="0812…" onChange={(e) => set({ admin_wa_number: e.target.value })} />
-              {overview.admin_number_is_business && (
-                <p className="text-xs text-red-600 mt-1">
-                  This is the shop’s own WhatsApp number. WhatsApp can’t send a message to itself, so admin alerts can’t be
-                  delivered — use a different number, e.g. the owner’s personal WhatsApp.
-                </p>
-              )}
-              <p className="text-[11px] text-gray-400 mt-1">
-                Gets the admin alert template on every failed delivery and for customer questions the auto-reply can’t answer.
-              </p>
             </div>
           </div>
 
@@ -421,6 +418,11 @@ function AutoReplyCard({ overview }: { overview: WaOverview }) {
                     Mark handled
                   </Button>
                 </div>
+                {c.last_app_reply && (
+                  <p className="mt-1 text-[11px] text-blue-700 break-words">
+                    Last reply from the WhatsApp app, {formatInZone(c.last_app_reply.at, overview.timezone)}: “{c.last_app_reply.body}”
+                  </p>
+                )}
                 <ul className="mt-1.5 space-y-1.5">
                   {c.questions.map((q) => (
                     <li key={q.id} className="border-l-2 border-amber-200 pl-2">
@@ -436,6 +438,181 @@ function AutoReplyCard({ overview }: { overview: WaOverview }) {
             ))}
           </div>
         )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// ── Setup checklist ───────────────────────────────────────────────────────────
+
+function SetupChecklist({ overview }: { overview: WaOverview }) {
+  const account = overview.account!;
+  const items: { ok: boolean | null; label: string; detail: string }[] = [
+    { ok: account.status === 'active', label: 'Number connected', detail: account.status === 'active' ? 'Token and number work.' : 'Save and check the number and token.' },
+    {
+      ok: account.webhook_subscribed,
+      label: 'App subscribed to the WhatsApp account’s webhooks',
+      detail: account.webhook_subscribed
+        ? `Subscribed: ${(account.subscribed_apps ?? []).join(', ') || 'yes'}.`
+        : account.subscription_error ?? 'Click “Check connection”: Hontal subscribes it automatically. Without it no customer message arrives.',
+    },
+    {
+      ok: account.last_webhook_at ? true : null,
+      label: 'Webhook receiving',
+      detail: account.last_webhook_at
+        ? `Last event ${formatInZone(account.last_webhook_at, overview.timezone)} ${zoneLabel(overview.timezone)}.`
+        : 'Nothing received yet: set the callback URL and verify token in Meta, then send a message to the number.',
+    },
+    {
+      ok: account.is_on_biz_app === null ? null : true,
+      label: 'WhatsApp Business app',
+      detail: account.is_on_biz_app
+        ? 'The number is also used in the app: subscribe the smb_message_echoes field so replies sent from the app show here and close waiting questions.'
+        : account.is_on_biz_app === false ? 'Not used in the app (Cloud API only).' : 'Unknown — click “Check connection”.',
+    },
+  ];
+  return (
+    <ul className="space-y-1.5 rounded-md border border-gray-200 px-4 py-3">
+      {items.map((item) => (
+        <li key={item.label} className="flex gap-2 text-sm">
+          <span className={item.ok === true ? 'text-green-600' : item.ok === false ? 'text-red-600' : 'text-gray-400'}>
+            {item.ok === true ? '✓' : item.ok === false ? '✗' : '•'}
+          </span>
+          <div>
+            <p className="font-medium">{item.label}</p>
+            <p className="text-xs text-gray-500">{item.detail}</p>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// ── Admin alert channels ──────────────────────────────────────────────────────
+
+const PUSH_STATE_TEXT: Record<PushState, string> = {
+  'on': 'On for this device.',
+  'off': 'Off for this device.',
+  'blocked': 'Notifications are blocked for this site — allow them in the browser’s site settings, then turn them on here.',
+  'unsupported': 'This browser can’t receive push notifications.',
+  'ios-needs-install': 'On iPhone/iPad: open Hontal in Safari, tap Share → Add to Home Screen, open Hontal from the home screen, then turn on notifications here (iOS 16.4 or later).',
+};
+
+function AlertChannelsCard({ overview }: { overview: WaOverview }) {
+  const qc = useQueryClient();
+  const s = overview.settings;
+  const channels = overview.alert_channels;
+  const [form, setForm] = useState({
+    alert_in_app: s.alert_in_app, alert_push: s.alert_push, alert_email: s.alert_email,
+    emails: (s.alert_emails ?? []).join('\n'), admin_wa_number: s.admin_wa_number ?? '',
+  });
+  const [note, setNote] = useState<{ error?: string | null; ok?: string | null }>({});
+  const [device, setDevice] = useState<PushState | null>(null);
+  const [deviceNote, setDeviceNote] = useState<{ error?: string | null; ok?: string | null }>({});
+
+  useEffect(() => {
+    pushState().then(setDevice).catch(() => setDevice('unsupported'));
+  }, []);
+
+  const save = useMutation({
+    mutationFn: () => whatsappApi.updateSettings({
+      alert_in_app: form.alert_in_app, alert_push: form.alert_push, alert_email: form.alert_email,
+      alert_emails: form.emails.split('\n').map((e) => e.trim()).filter(Boolean), admin_wa_number: form.admin_wa_number.trim() || null,
+    }),
+    onSuccess: (res) => { qc.setQueryData(OVERVIEW_KEY, res.data.data); setNote({ ok: 'Saved.' }); },
+    onError: (err) => setNote({ error: getErrorMessage(err) ?? 'Could not save.' }),
+  });
+  const turnOn = useMutation({
+    mutationFn: enablePush,
+    onSuccess: (state) => { setDevice(state); setDeviceNote(state === 'on' ? { ok: 'Notifications are on for this device.' } : {}); qc.invalidateQueries({ queryKey: OVERVIEW_KEY }); },
+    onError: (err) => setDeviceNote({ error: getErrorMessage(err) ?? (err instanceof Error ? err.message : 'Could not turn on notifications.') }),
+  });
+  const turnOff = useMutation({
+    mutationFn: disablePush,
+    onSuccess: (state) => { setDevice(state); setDeviceNote({}); qc.invalidateQueries({ queryKey: OVERVIEW_KEY }); },
+  });
+  const test = useMutation({
+    mutationFn: pushApi.test,
+    onSuccess: (res) => {
+      const results = res.data.data as { device: string; ok: boolean; error: string | null }[];
+      const failed = results.filter((r) => !r.ok);
+      setDeviceNote(failed.length ? { error: failed.map((r) => `${r.device}: ${r.error}`).join(' · ') } : { ok: `Test sent to ${results.length} device(s).` });
+    },
+    onError: (err) => setDeviceNote({ error: getErrorMessage(err) ?? 'Could not send the test.' }),
+  });
+
+  return (
+    <Card>
+      <CardHeader className="pb-3"><CardTitle className="text-base">Admin alerts</CardTitle></CardHeader>
+      <CardContent>
+        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); setNote({}); save.mutate(); }}>
+          <p className="text-xs text-gray-500">
+            For customer questions the auto-reply can’t answer and for failed deliveries. Several channels can be on at once;
+            {` ${channels.recipients}`} admin user(s) of this shop receive them.
+          </p>
+
+          <Toggle checked={form.alert_in_app} onChange={(v) => setForm({ ...form, alert_in_app: v })} label="In the dashboard"
+            sub="A bell with the unread count for every admin, and a sound while the dashboard is open." />
+
+          <div className="space-y-2">
+            <Toggle checked={form.alert_push} onChange={(v) => setForm({ ...form, alert_push: v })} label="Push notifications"
+              sub="With sound on admins’ phones and computers, through the installed Hontal app. Each admin turns it on per device." />
+            {form.alert_push && (
+              <div className="ml-[3.25rem] space-y-2 rounded-md border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm">
+                {!channels.push_configured && <p className="text-xs text-amber-700">Push notifications are not set up on the server yet.</p>}
+                <p className="text-xs text-gray-600">This device: {device ? PUSH_STATE_TEXT[device] : 'checking…'}</p>
+                <div className="flex flex-wrap gap-2">
+                  {device === 'off' && channels.push_configured && (
+                    <Button type="button" size="sm" disabled={turnOn.isPending} onClick={() => { setDeviceNote({}); turnOn.mutate(); }}>
+                      {turnOn.isPending ? 'Turning on…' : 'Turn on notifications'}
+                    </Button>
+                  )}
+                  {device === 'on' && (
+                    <>
+                      <Button type="button" size="sm" variant="outline" disabled={test.isPending} onClick={() => { setDeviceNote({}); test.mutate(); }}>
+                        {test.isPending ? 'Sending…' : 'Send a test'}
+                      </Button>
+                      <Button type="button" size="sm" variant="ghost" disabled={turnOff.isPending} onClick={() => turnOff.mutate()}>Turn off on this device</Button>
+                    </>
+                  )}
+                </div>
+                <Message {...deviceNote} />
+                <p className="text-[11px] text-gray-400">{channels.push_devices} device(s) receive push alerts for this shop.</p>
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-2">
+            <Toggle checked={form.alert_email} onChange={(v) => setForm({ ...form, alert_email: v })} label="Email"
+              sub="The same alert by email, as a fallback." />
+            {form.alert_email && (
+              <div className="ml-[3.25rem]">
+                {!channels.email_configured && <p className="text-xs text-amber-700 mb-1">Email is not set up on the server, so email alerts are logged as skipped.</p>}
+                <Label htmlFor="wa-alert-emails" className="text-xs">Email addresses (one per line, up to 5)</Label>
+                <textarea id="wa-alert-emails" rows={3} className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm" value={form.emails}
+                  onChange={(e) => setForm({ ...form, emails: e.target.value })} placeholder="owner@toko.id" />
+              </div>
+            )}
+          </div>
+
+          <div>
+            <Label htmlFor="wa-admin">WhatsApp to another number</Label>
+            <Input id="wa-admin" value={form.admin_wa_number} placeholder="0812… (not the shop’s own number)"
+              onChange={(e) => setForm({ ...form, admin_wa_number: e.target.value })} />
+            {overview.admin_number_is_business && (
+              <p className="text-xs text-red-600 mt-1">
+                This is the shop’s own WhatsApp number. WhatsApp can’t send a message to itself — use a different number, or rely
+                on push and the dashboard bell.
+              </p>
+            )}
+            <p className="text-[11px] text-gray-400 mt-1">Uses the admin alert templates. Leave empty if the shop has only one phone.</p>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <Button type="submit" disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save alerts'}</Button>
+            <Message {...note} />
+          </div>
+        </form>
       </CardContent>
     </Card>
   );
