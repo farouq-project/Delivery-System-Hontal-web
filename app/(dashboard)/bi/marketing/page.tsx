@@ -10,8 +10,9 @@ import {
   Megaphone, Plus, Pencil, Trash2, X, ChevronDown
 } from 'lucide-react';
 import type { MarketingCampaign, MarketingAggregate, MarketingLeadSourceRow } from '@/types';
-import { cn } from '@/lib/utils';
+import { cn, formatDateInZone, toDateInputValue } from '@/lib/utils';
 import { usePlatformMerchantStore } from '@/store/platform-merchant';
+import { useAuthStore } from '@/store/auth';
 
 const PLATFORMS  = ['whatsapp','instagram','facebook','tiktok','google','offline','other'];
 const LEAD_SOURCES = ['google','meta','instagram','whatsapp','tiktok','referral','marketplace','offline','walk_in','other'];
@@ -44,6 +45,7 @@ const EMPTY_FORM: FormState = {
 export default function BiMarketingPage() {
   const qc = useQueryClient();
   const { isViewingMode } = usePlatformMerchantStore();
+  const timezone = useAuthStore((s) => s.user?.merchant?.timezone) ?? 'Asia/Jakarta';
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<MarketingCampaign | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
@@ -77,7 +79,7 @@ export default function BiMarketingPage() {
     setEditing(c);
     setForm({
       name: c.name, platform: c.platform, lead_source: c.lead_source, campaign_type: c.campaign_type,
-      start_date: c.start_date, end_date: c.end_date ?? '', budget: String(c.budget),
+      start_date: toDateInputValue(c.start_date), end_date: toDateInputValue(c.end_date), budget: String(c.budget),
       spend: String(c.spend), reach: String(c.reach), clicks: String(c.clicks),
       wa_conversations: String(c.wa_conversations), leads: String(c.leads),
       orders: String(c.orders), customers_acquired: String(c.customers_acquired),
@@ -203,7 +205,7 @@ export default function BiMarketingPage() {
                       <span className="text-xs px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 capitalize">{c.platform}</span>
                       <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 capitalize">{c.lead_source.replace('_',' ')}</span>
                     </div>
-                    <p className="text-xs text-gray-400 mt-0.5">{c.start_date} — {c.end_date ?? 'ongoing'}</p>
+                    <p className="text-xs text-gray-400 mt-0.5">{formatDateInZone(c.start_date, timezone)} — {c.end_date ? formatDateInZone(c.end_date, timezone) : 'ongoing'}</p>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">
                       <div><p className="text-xs text-gray-400">Spend</p><p className="text-sm font-medium">{fmtIdr(c.spend)}</p></div>
                       <div><p className="text-xs text-gray-400">Leads</p><p className="text-sm font-medium">{fmtNum(c.leads)}</p></div>

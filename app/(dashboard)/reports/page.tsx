@@ -5,8 +5,9 @@ import { useQuery } from '@tanstack/react-query';
 import { reportsApi, ordersApi } from '@/lib/api';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { formatCurrency, localDateString } from '@/lib/utils';
-import { ArrowUp, ArrowDown, ArrowUpDown, ClipboardList } from 'lucide-react';
+import { useAuthStore } from '@/store/auth';
+import { formatCurrency, formatDateInZone, localDateString } from '@/lib/utils';
+import { ArrowUp, ArrowDown, ArrowUpDown, ClipboardList, Package } from 'lucide-react';
 
 interface CashierRow {
   cashier_name: string;
@@ -19,6 +20,27 @@ interface CashierRow {
 
 type SortKey = keyof CashierRow;
 
+interface ProductRow {
+  product: string;
+  unit: string | null;
+  quantity: number;
+  orders: number;
+  value: number;
+  estimated_value: number;
+  estimated_orders: number;
+  unsplit_orders: number;
+}
+
+interface ProductSummary {
+  excluded_statuses: string[];
+  excluded_orders: number;
+  rows: ProductRow[];
+  unsplit: { orders: number; value: number };
+  totals: { orders: number; value: number; estimated_value: number };
+}
+
+const formatQty = (n: number) => new Intl.NumberFormat('id-ID', { maximumFractionDigits: 3 }).format(n);
+
 function todayStr() {
   return localDateString();
 }
@@ -28,6 +50,7 @@ export default function ReportsPage() {
   const [endDate, setEndDate]     = useState(todayStr());
   const [sortKey, setSortKey]     = useState<SortKey>('cashier_name');
   const [sortDir, setSortDir]     = useState<'asc' | 'desc'>('asc');
+  const timezone = useAuthStore((s) => s.user?.merchant?.timezone) ?? 'Asia/Jakarta';
 
   const { data, isLoading } = useQuery({
     queryKey: ['reports', 'cashier-summary', startDate, endDate],
@@ -44,7 +67,13 @@ export default function ReportsPage() {
     }),
   });
 
+  const { data: productData, isLoading: productLoading } = useQuery({
+    queryKey: ['reports', 'product-summary', startDate, endDate],
+    queryFn: () => reportsApi.productSummary({ start_date: startDate, end_date: endDate }),
+  });
+
   const rows: CashierRow[] = data?.data?.data?.rows ?? [];
+  const products: ProductSummary | undefined = productData?.data?.data;
   const transferOrders = transferData?.data?.data ?? [];
 
   const sortedRows = useMemo(() => {
@@ -187,7 +216,7 @@ export default function ReportsPage() {
                   <td className="px-4 py-2 border">{o.customer_name}</td>
                   <td className="px-4 py-2 border text-gray-600 max-w-[160px] truncate">{o.product_name}</td>
                   <td className="px-4 py-2 border text-gray-600">{o.driver?.driver_name ?? '—'}</td>
-                  <td className="px-4 py-2 border text-gray-600">{o.requested_delivery_date}</td>
+                  <td className="px-4 py-2 border text-gray-600 whitespace-nowrap">{formatDateInZone(o.requested_delivery_date, timezone)}</td>
                   <td className="px-4 py-2 border text-right font-medium">{formatCurrency(o.order_value)}</td>
                 </tr>
               ))}
@@ -204,6 +233,80 @@ export default function ReportsPage() {
             )}
           </table>
         </div>
+      </div>
+
+      {/* Product sales summary */}
+      <div className="mt-8">
+        <h2 className="text-lg font-semibold mb-1 flex items-center gap-2">
+          <Package className="h-5 w-5 text-gray-500" /> Product sales summary
+        </h2>
+        <p className="text-xs text-gray-500 mb-3">
+          Same orders and dates as the cashier table: orders with a cashier, by the date the order was created.
+          Counts pending, assigned, on-the-way and delivered orders; cancelled and failed orders are not counted
+          {products && products.excluded_orders > 0 ? ` (${products.excluded_orders} in this date range)` : ''}.
+        </p>
+        <div className="bg-white rounded-lg border overflow-x-auto">
+          <table className="w-full text-sm border-collapse">
+            <thead className="bg-gray-50">
+              <tr>
+                <th className="text-left px-4 py-3 font-medium text-gray-600 border">Product</th>
+                <th className="text-left px-4 py-3 font-medium text-gray-600 border">Unit</th>
+                <th className="text-right px-4 py-3 font-medium text-gray-600 border">Quantity</th>
+                <th className="text-right px-4 py-3 font-medium text-gray-600 border">Orders</th>
+                <th className="text-right px-4 py-3 font-medium text-gray-600 border">Value</th>
+              </tr>
+            </thead>
+            <tbody>
+              {productLoading ? (
+                <tr><td colSpan={5} className="text-center py-6 text-gray-400 border">Loading...</td></tr>
+              ) : !products || products.rows.length === 0 ? (
+                <tr><td colSpan={5} className="text-center py-6 text-gray-400 border">No products sold in this date range</td></tr>
+              ) : products.rows.map((p) => (
+                <tr key={`${p.product}|${p.unit ?? ''}`} className="hover:bg-gray-50">
+                  <td className="px-4 py-2 border font-medium">{p.product}</td>
+                  <td className="px-4 py-2 border text-gray-600">{p.unit ?? '—'}</td>
+                  <td className="px-4 py-2 border text-right">{formatQty(p.quantity)}</td>
+                  <td className="px-4 py-2 border text-right">{p.orders}</td>
+                  <td className="px-4 py-2 border text-right whitespace-nowrap">
+                    {p.estimated_orders > 0 && <span className="text-gray-400" title="Includes an estimated share of orders with several products">≈ </span>}
+                    {formatCurrency(p.value)}
+                    {p.estimated_orders > 0 && (
+                      <span className="block text-[11px] text-gray-400">incl. ≈{formatCurrency(p.estimated_value)} from {p.estimated_orders} mixed order{p.estimated_orders > 1 ? 's' : ''}</span>
+                    )}
+                    {p.unsplit_orders > 0 && (
+                      <span className="block text-[11px] text-gray-400">+ part of {p.unsplit_orders} order{p.unsplit_orders > 1 ? 's' : ''} not split</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            {products && products.rows.length > 0 && (
+              <tfoot>
+                {products.unsplit.value !== 0 && (
+                  <tr className="text-gray-600">
+                    <td colSpan={3} className="px-4 py-2 border">
+                      Not split per product
+                      <span className="block text-[11px] text-gray-400">Orders with a product that has no price to go by, POS discounts and delivery fees</span>
+                    </td>
+                    <td className="px-4 py-2 border text-right">{products.unsplit.orders}</td>
+                    <td className="px-4 py-2 border text-right">{formatCurrency(products.unsplit.value)}</td>
+                  </tr>
+                )}
+                <tr className="bg-gray-50 font-semibold">
+                  <td colSpan={3} className="px-4 py-2 border">Grand total</td>
+                  <td className="px-4 py-2 border text-right">{products.totals.orders}</td>
+                  <td className="px-4 py-2 border text-right">{formatCurrency(products.totals.value)}</td>
+                </tr>
+              </tfoot>
+            )}
+          </table>
+        </div>
+        <p className="text-[11px] text-gray-400 mt-2">
+          Sorted by quantity. Orders counts each order once per product; a product line without a quantity counts as 1.
+          Orders store no price per product, so the value is exact for one-product orders and POS sales. An order with several
+          products is split by each product&rsquo;s average price in those orders (or its catalogue price) and marked ≈
+          {products && products.totals.estimated_value > 0 ? ` (${formatCurrency(products.totals.estimated_value)} of the total)` : ''}.
+        </p>
       </div>
     </div>
   );

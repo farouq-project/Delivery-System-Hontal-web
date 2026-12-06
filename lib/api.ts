@@ -170,6 +170,7 @@ export const reportsApi = {
   deliverySummary: (params?: Record<string, unknown>) => api.get('/reports/delivery-summary', { params }),
   salesSummary: (params?: Record<string, unknown>) => api.get('/reports/sales', { params }),
   cashierSummary: (params?: Record<string, unknown>) => api.get('/reports/cashier-summary', { params }),
+  productSummary: (params?: Record<string, unknown>) => api.get('/reports/product-summary', { params }),
 };
 
 // Delivery Settings
