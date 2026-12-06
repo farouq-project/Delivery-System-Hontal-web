@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ordersApi, whatsappApi } from '@/lib/api';
 import { DeliveryOrder, WaMessageRow } from '@/types';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { STATUS_COLORS, formatCurrency, formatDate, formatTime } from '@/lib/utils';
+import { STATUS_COLORS, formatCurrency, formatDate, formatInZone, formatTime, zoneLabel } from '@/lib/utils';
 import { Copy, ExternalLink, Share2, Check, Printer, FileText } from 'lucide-react';
 
 interface Props { order: DeliveryOrder; onClose: () => void; }
@@ -18,7 +18,7 @@ function buildTrackingUrl(key: string): string {
 const WA_EVENT_LABELS: Record<string, string> = {
   assigned: 'Driver assigned', arriving: 'Arriving soon', delivered: 'Delivered',
   failed: 'Delivery problem', failed_admin: 'Admin alert', test: 'Test', auto_reply: 'Auto-reply (tracking link)',
-  inquiry_admin: 'Admin alert (customer question)',
+  inquiry_admin: 'Admin alert (customer question)', app_reply: 'Reply from WhatsApp app',
 };
 
 const WA_STATUS_COLORS: Record<string, string> = {
@@ -101,6 +101,7 @@ export default function OrderDetail({ order, onClose }: Props) {
     retry: false,
   });
   const waMessages: WaMessageRow[] = waData?.data?.data ?? [];
+  const waZone: string = waData?.data?.timezone ?? 'Asia/Jakarta'; // the merchant's zone, whatever the browser's is
 
   // The random token can't be guessed from neighbouring orders; older orders fall back to the ULID
   const trackingUrl = buildTrackingUrl(order.tracking_token ?? order.ulid);
@@ -249,7 +250,9 @@ export default function OrderDetail({ order, onClose }: Props) {
 
           {waMessages.length > 0 && (
             <div>
-              <p className="text-xs font-medium text-gray-500 mb-2 uppercase tracking-wide">WhatsApp</p>
+              <p className="text-xs font-medium text-gray-500 mb-2 uppercase tracking-wide">
+                WhatsApp <span className="normal-case font-normal text-gray-400">· times in {zoneLabel(waZone)}</span>
+              </p>
               <div className="space-y-2">
                 {waMessages.map((m) => (
                   <div key={m.id} className="rounded-md border border-gray-200 px-3 py-2 text-sm">
@@ -259,7 +262,8 @@ export default function OrderDetail({ order, onClose }: Props) {
                       </span>
                       <span className={`text-xs px-2 py-0.5 rounded-full ${WA_STATUS_COLORS[m.status] ?? 'bg-gray-100'}`}>{m.status}</span>
                       <span className="text-gray-400 text-xs ml-auto">
-                        {formatDate(m.read_at ?? m.delivered_at ?? m.sent_at ?? m.failed_at ?? m.created_at, 'dd MMM HH:mm')}
+                        {/* when it was received or sent; the chip shows how far it got */}
+                        {formatInZone(m.direction === 'inbound' ? m.created_at : m.sent_at ?? m.failed_at ?? m.created_at, waZone)}
                       </span>
                     </div>
                     {m.wa_id && <p className="text-gray-400 text-xs">+{m.wa_id}</p>}

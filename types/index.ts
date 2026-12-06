@@ -986,16 +986,27 @@ export interface WaOverview {
   tracking_base_url: string;
   auto_reply_defaults: { keywords: string[]; text: string };
   attention_count: number;
+  /** The saved admin number is the shop's own WhatsApp number (WhatsApp cannot message itself) */
+  admin_number_is_business: boolean;
+  /** The merchant's time zone; all WhatsApp times are shown in it */
+  timezone: string;
 }
 
+/** A customer with questions the auto-reply could not answer, each kept with its own time */
 export interface WaAttentionRow {
   id: number;
   wa_id: string;
   profile_name: string | null;
-  reason: 'no_active_order' | 'several_active_orders' | 'tracking_off' | null;
-  flagged_at: string | null;
-  last_inbound_at: string | null;
-  last_message: string | null;
+  customer_name: string | null;
+  latest_at: string;
+  questions: {
+    id: number;
+    body: string | null;
+    received_at: string;
+    reason: 'no_active_order' | 'several_active_orders' | 'tracking_off' | null;
+    /** The admin alert sent for it (none when an earlier alert covered it) */
+    alert: { status: WaMessageRow['status']; error: string | null; error_code: string | null } | null;
+  }[];
 }
 
 export interface WaTemplateRow {
@@ -1013,7 +1024,7 @@ export interface WaTemplateRow {
 
 export interface WaMessageRow {
   id: number;
-  event: WaEvent | 'test' | 'auto_reply' | null;
+  event: WaEvent | 'test' | 'auto_reply' | 'app_reply' | null;
   direction: 'outbound' | 'inbound';
   type: string;
   template_name: string | null;

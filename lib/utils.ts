@@ -55,6 +55,34 @@ export function formatDate(date: string | null | undefined, fmt = 'dd MMM yyyy')
   try { return format(parseISO(date), fmt); } catch { return date; }
 }
 
+/**
+ * "06 Dec 22:13" in a given IANA time zone (e.g. the merchant's), whatever the browser's zone is.
+ * API times are ISO strings with an offset, so they are exact instants.
+ */
+export function formatInZone(value: string | null | undefined, timeZone = 'Asia/Jakarta'): string {
+  if (!value) return '-';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  try {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+      timeZone, day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }).formatToParts(date).map((p) => [p.type, p.value]));
+    return `${parts.day} ${parts.month} ${parts.hour}:${parts.minute}`;
+  } catch {
+    return format(date, 'dd MMM HH:mm'); // unknown zone name: browser time
+  }
+}
+
+/** Short label for a time zone: WIB, WITA, WIT; otherwise the zone's own abbreviation. */
+export function zoneLabel(timeZone = 'Asia/Jakarta'): string {
+  try {
+    return new Intl.DateTimeFormat('id-ID', { timeZone, timeZoneName: 'short' })
+      .formatToParts(new Date()).find((p) => p.type === 'timeZoneName')?.value ?? timeZone;
+  } catch {
+    return timeZone;
+  }
+}
+
 export function formatTime(time: string | null | undefined): string {
   if (!time) return '-';
   return time.substring(0, 5);

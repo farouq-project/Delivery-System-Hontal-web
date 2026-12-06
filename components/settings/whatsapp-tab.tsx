@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Copy, Pencil, RefreshCw, Trash2, Plus } from 'lucide-react';
 import { whatsappApi } from '@/lib/api';
-import { getErrorMessage } from '@/lib/utils';
+import { formatInZone, getErrorMessage, zoneLabel } from '@/lib/utils';
 import type { WaAttentionRow, WaEvent, WaOverview, WaSettings, WaTemplateRow } from '@/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -140,7 +140,9 @@ function NumberCard({ overview }: { overview: WaOverview }) {
             <span className="font-medium">{account.display_phone_number ?? '—'}</span>
             <span className="text-gray-500">{account.verified_name ?? ''}</span>
             <span className="text-gray-400 text-xs">Phone number ID {account.phone_number_id}</span>
-            {account.last_webhook_at && <span className="text-gray-400 text-xs">Last webhook {new Date(account.last_webhook_at).toLocaleString('id-ID')}</span>}
+            {account.last_webhook_at && (
+              <span className="text-gray-400 text-xs">Last webhook {formatInZone(account.last_webhook_at, overview.timezone)} {zoneLabel(overview.timezone)}</span>
+            )}
             {account.last_error && <p className="w-full text-xs text-red-600">{account.last_error}</p>}
           </div>
         )}
@@ -277,6 +279,12 @@ function NotificationsCard({ overview }: { overview: WaOverview }) {
             <div className="sm:col-span-2">
               <Label htmlFor="wa-admin">Admin WhatsApp number</Label>
               <Input id="wa-admin" value={form.admin_wa_number ?? ''} placeholder="0812…" onChange={(e) => set({ admin_wa_number: e.target.value })} />
+              {overview.admin_number_is_business && (
+                <p className="text-xs text-red-600 mt-1">
+                  This is the shop’s own WhatsApp number. WhatsApp can’t send a message to itself, so admin alerts can’t be
+                  delivered — use a different number, e.g. the owner’s personal WhatsApp.
+                </p>
+              )}
               <p className="text-[11px] text-gray-400 mt-1">
                 Gets the admin alert template on every failed delivery and for customer questions the auto-reply can’t answer.
               </p>
@@ -398,19 +406,32 @@ function AutoReplyCard({ overview }: { overview: WaOverview }) {
           <div className="mt-5 border-t border-gray-100 pt-4 space-y-2">
             <p className="text-sm font-medium">Questions waiting for a reply</p>
             {flagged.length === 0 && <p className="text-xs text-gray-400">Nothing waiting.</p>}
+            {flagged.length > 0 && (
+              <p className="text-xs text-gray-500">
+                Times in {zoneLabel(overview.timezone)}. A customer’s questions close by themselves when a later auto-reply answers them.
+              </p>
+            )}
             {flagged.map((c) => (
-              <div key={c.id} className="flex flex-wrap items-start gap-x-4 gap-y-1 rounded-md border border-gray-200 px-3 py-2 text-sm">
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium">{c.profile_name ?? 'Customer'} <span className="font-normal text-gray-500">+{c.wa_id}</span></p>
-                  <p className="text-xs text-amber-700">{ATTENTION_REASONS[c.reason ?? ''] ?? c.reason}</p>
-                  {c.last_message && <p className="text-xs text-gray-600 mt-0.5 break-words">“{c.last_message}”</p>}
-                </div>
-                <div className="flex items-center gap-2">
-                  {c.flagged_at && <span className="text-xs text-gray-400">{new Date(c.flagged_at).toLocaleString('id-ID')}</span>}
+              <div key={c.id} className="rounded-md border border-gray-200 px-3 py-2 text-sm">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <p className="font-medium min-w-0 flex-1">
+                    {c.customer_name ?? c.profile_name ?? 'Customer'} <span className="font-normal text-gray-500">+{c.wa_id}</span>
+                  </p>
                   <Button type="button" size="sm" variant="outline" disabled={resolve.isPending} onClick={() => resolve.mutate(c.id)}>
                     Mark handled
                   </Button>
                 </div>
+                <ul className="mt-1.5 space-y-1.5">
+                  {c.questions.map((q) => (
+                    <li key={q.id} className="border-l-2 border-amber-200 pl-2">
+                      <p className="text-xs text-gray-700 break-words">“{q.body}”</p>
+                      <p className="text-[11px] text-gray-400">
+                        {formatInZone(q.received_at, overview.timezone)} · <span className="text-amber-700">{ATTENTION_REASONS[q.reason ?? ''] ?? q.reason}</span>
+                        {' · '}<AlertStatus alert={q.alert} />
+                      </p>
+                    </li>
+                  ))}
+                </ul>
               </div>
             ))}
           </div>
@@ -418,6 +439,16 @@ function AutoReplyCard({ overview }: { overview: WaOverview }) {
       </CardContent>
     </Card>
   );
+}
+
+/** What happened to the admin alert sent for a waiting question */
+function AlertStatus({ alert }: { alert: WaAttentionRow['questions'][number]['alert'] }) {
+  if (!alert) return <span>admin already alerted for this customer</span>;
+  if (alert.status === 'failed' || alert.status === 'skipped') {
+    return <span className="text-red-600">admin alert {alert.status === 'failed' ? 'failed' : 'not sent'}: {alert.error ?? alert.error_code ?? 'unknown error'}</span>;
+  }
+  const label: Record<string, string> = { queued: 'admin alert queued', sent: 'admin alerted', delivered: 'admin alert delivered', read: 'admin alert read' };
+  return <span className="text-green-700">{label[alert.status] ?? `admin alert ${alert.status}`}</span>;
 }
 
 // ── Templates ─────────────────────────────────────────────────────────────────
