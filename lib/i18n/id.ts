@@ -9,6 +9,7 @@ const id = {
     klotter: 'Klotter',
     live_map: 'Peta Langsung',
     reports: 'Laporan',
+    chat_orders: 'Pesanan Chat',
     users: 'Pengguna',
     settings: 'Pengaturan',
     bi_overview: 'Ikhtisar Bisnis',

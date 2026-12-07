@@ -87,6 +87,7 @@ export function WhatsAppTab() {
       <NotificationsCard overview={data} />
       <AlertChannelsCard overview={data} />
       <UnansweredCard overview={data} />
+      <IntakeCard overview={data} />
       <AutoReplyCard overview={data} />
       <TemplatesCard overview={data} />
       <TestCard overview={data} />
@@ -350,6 +351,13 @@ function AutoReplyCard({ overview }: { overview: WaOverview }) {
     mutationFn: (id: number) => whatsappApi.resolveAttention(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ATTENTION_KEY }),
   });
+  const [started, setStarted] = useState<Record<number, string>>({});
+  const startOrder = useMutation({
+    mutationFn: (id: number) => whatsappApi.startOrder(id),
+    onSuccess: (_res, id) => { setStarted((s) => ({ ...s, [id]: 'Bot started' })); qc.invalidateQueries({ queryKey: ATTENTION_KEY }); },
+    onError: (err, id) => setStarted((s) => ({ ...s, [id]: getErrorMessage(err) ?? 'Could not start' })),
+  });
+  const canStart = overview.settings.enabled && !!overview.intake?.intake_enabled;
 
   const preview = text.replaceAll('{link}', `${overview.tracking_base_url}/track/AbC123xyz`);
 
@@ -416,10 +424,16 @@ function AutoReplyCard({ overview }: { overview: WaOverview }) {
                   <p className="font-medium min-w-0 flex-1">
                     {c.customer_name ?? c.profile_name ?? 'Customer'} <span className="font-normal text-gray-500">+{c.wa_id}</span>
                   </p>
+                  {canStart && (
+                    <Button type="button" size="sm" variant="outline" disabled={startOrder.isPending || !!started[c.id]} onClick={() => startOrder.mutate(c.id)}>
+                      Start order
+                    </Button>
+                  )}
                   <Button type="button" size="sm" variant="outline" disabled={resolve.isPending} onClick={() => resolve.mutate(c.id)}>
                     Mark handled
                   </Button>
                 </div>
+                {started[c.id] && <p className="mt-0.5 text-[11px] text-violet-700">{started[c.id]}</p>}
                 <p className="mt-0.5 text-[11px] text-gray-500">
                   Waiting since {formatInZone(c.waiting_since, overview.timezone)}
                   {c.alert_held_until
@@ -446,6 +460,139 @@ function AutoReplyCard({ overview }: { overview: WaOverview }) {
             ))}
           </div>
         )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// ── Order via chat ────────────────────────────────────────────────────────────
+
+function IntakeCard({ overview }: { overview: WaOverview }) {
+  const qc = useQueryClient();
+  const i = overview.intake;
+  const [form, setForm] = useState({
+    intake_enabled: i?.intake_enabled ?? false,
+    intake_keywords_enabled: i?.intake_keywords_enabled ?? false,
+    keywords: (i?.intake_keywords ?? i?.default_keywords ?? []).join('\n'),
+    intake_ai_budget_usd: i?.intake_ai_budget_usd ?? 2,
+    intake_cod_enabled: i?.intake_cod_enabled ?? true,
+    intake_transfer_enabled: i?.intake_transfer_enabled ?? false,
+    intake_bank_details: i?.intake_bank_details ?? '',
+    payment_gateway_enabled: i?.payment_gateway_enabled ?? false,
+    payment_gateway_server_key: '',
+    payment_gateway_client_key: i?.payment_gateway_client_key ?? '',
+  });
+  const [note, setNote] = useState<{ error?: string | null; ok?: string | null }>({});
+  const save = useMutation({
+    mutationFn: () => whatsappApi.updateSettings({
+      intake_enabled: form.intake_enabled,
+      intake_keywords_enabled: form.intake_keywords_enabled,
+      intake_keywords: form.keywords.split('\n').map((k) => k.trim()).filter(Boolean),
+      intake_ai_budget_usd: Number(form.intake_ai_budget_usd),
+      intake_cod_enabled: form.intake_cod_enabled,
+      intake_transfer_enabled: form.intake_transfer_enabled,
+      intake_bank_details: form.intake_bank_details,
+      payment_gateway_enabled: form.payment_gateway_enabled,
+      payment_gateway: form.payment_gateway_enabled || i?.has_gateway_server_key || form.payment_gateway_server_key ? 'midtrans' : null,
+      payment_gateway_server_key: form.payment_gateway_server_key,
+      payment_gateway_client_key: form.payment_gateway_client_key,
+    }),
+    onSuccess: (res) => {
+      qc.setQueryData(OVERVIEW_KEY, res.data.data);
+      qc.invalidateQueries({ queryKey: ['features'] });
+      setForm((f) => ({ ...f, payment_gateway_server_key: '' }));
+      setNote({ ok: 'Saved.' });
+    },
+    onError: (err) => setNote({ error: getErrorMessage(err) ?? 'Could not save.' }),
+  });
+  if (!i) return null;
+
+  const spentPct = Math.min(100, form.intake_ai_budget_usd > 0 ? (i.ai_spent_usd / Number(form.intake_ai_budget_usd)) * 100 : 100);
+
+  return (
+    <Card>
+      <CardHeader className="pb-3 flex flex-row items-center justify-between gap-2 space-y-0">
+        <CardTitle className="text-base">Order via chat</CardTitle>
+        <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-medium text-violet-800">Pilot</span>
+      </CardHeader>
+      <CardContent>
+        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); setNote({}); save.mutate(); }}>
+          <Toggle checked={form.intake_enabled} onChange={(v) => setForm({ ...form, intake_enabled: v })} label="Let the bot take orders in the chat"
+            sub="It asks for the products, the location, the name and the payment, sends a summary to confirm, then creates a normal order. It starts only from “Start order” in Chat orders or “#order” in your reply. Needs the master switch on." />
+          {form.intake_enabled && (
+            <div className="ml-[3.25rem] space-y-4">
+              {!i.ai_configured && <p className="rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">The AI key is not set on the server, so the bot hands every chat to an admin.</p>}
+              {i.catalogue_priced === 0 && (
+                <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                  No products with prices yet. The bot uses only your catalogue prices, so every item will wait for an admin to price it.
+                </p>
+              )}
+              <div className="rounded-md bg-gray-50 px-3 py-2 text-xs text-gray-600 space-y-1">
+                <p>In the WhatsApp Business app, put a command inside a normal sentence (the customer sees it):</p>
+                <p><code>#order</code> starts the bot · <code>#bot</code> resumes it · <code>#stop</code> cancels it. Any other reply from the app pauses the bot for that chat.</p>
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-sm font-medium">Payment</p>
+                <Toggle checked={form.intake_cod_enabled} onChange={(v) => setForm({ ...form, intake_cod_enabled: v })} label="Cash on delivery"
+                  sub="The order is created as soon as the customer confirms." />
+                <Toggle checked={form.intake_transfer_enabled} onChange={(v) => setForm({ ...form, intake_transfer_enabled: v })} label="Bank transfer"
+                  sub="The bot sends these details; the customer sends a photo of the proof; an owner or admin checks it and marks it paid, then the order is created." />
+                {form.intake_transfer_enabled && (
+                  <textarea rows={3} maxLength={500} className="ml-[3.25rem] w-[calc(100%-3.25rem)] rounded-md border border-gray-300 px-3 py-2 text-sm"
+                    placeholder={'BCA 1234567890\na.n. Nama Toko'} value={form.intake_bank_details}
+                    onChange={(e) => setForm({ ...form, intake_bank_details: e.target.value })} />
+                )}
+                <Toggle checked={form.payment_gateway_enabled} onChange={(v) => setForm({ ...form, payment_gateway_enabled: v })} label="QRIS / e-wallet (Midtrans sandbox)"
+                  sub="Your own Midtrans account. Sandbox only for now: no real money moves." />
+                {form.payment_gateway_enabled && (
+                  <div className="ml-[3.25rem] grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <Label htmlFor="mt-server">Sandbox server key</Label>
+                      <Input id="mt-server" type="password" autoComplete="off" value={form.payment_gateway_server_key}
+                        placeholder={i.has_gateway_server_key ? 'Stored — leave empty to keep' : 'SB-Mid-server-…'}
+                        onChange={(e) => setForm({ ...form, payment_gateway_server_key: e.target.value })} />
+                    </div>
+                    <div>
+                      <Label htmlFor="mt-client">Sandbox client key</Label>
+                      <Input id="mt-client" value={form.payment_gateway_client_key} placeholder="SB-Mid-client-…"
+                        onChange={(e) => setForm({ ...form, payment_gateway_client_key: e.target.value })} />
+                    </div>
+                    <div className="sm:col-span-2"><CopyField label="Payment notification URL (Midtrans dashboard)" value={i.payment_notification_url} /></div>
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <Toggle checked={form.intake_keywords_enabled} onChange={(v) => setForm({ ...form, intake_keywords_enabled: v })}
+                  label="Customers can start it with their own words"
+                  sub="When a message has one of these words, the AI checks whether it is really an order before the bot starts. Off by default." />
+                {form.intake_keywords_enabled && (
+                  <textarea rows={4} className="ml-[3.25rem] w-[calc(100%-3.25rem)] rounded-md border border-gray-300 px-3 py-2 text-sm" value={form.keywords}
+                    onChange={(e) => setForm({ ...form, keywords: e.target.value })} />
+                )}
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <Label htmlFor="ai-budget">AI budget</Label>
+                  <span className="text-gray-500">$</span>
+                  <Input id="ai-budget" type="number" min={0} max={100} step={0.5} className="w-24" value={form.intake_ai_budget_usd}
+                    onChange={(e) => setForm({ ...form, intake_ai_budget_usd: Number(e.target.value) })} />
+                  <span className="text-gray-500">per month · spent ${i.ai_spent_usd.toFixed(4)} this month ({i.ai_model})</span>
+                </div>
+                <div className="h-1.5 w-full max-w-sm rounded-full bg-gray-100">
+                  <div className={`h-1.5 rounded-full ${spentPct >= 90 ? 'bg-red-500' : 'bg-violet-500'}`} style={{ width: `${spentPct}%` }} />
+                </div>
+                <p className="text-[11px] text-gray-400">When it is reached, the bot hands each new chat to an admin with an alert until next month.</p>
+              </div>
+            </div>
+          )}
+          <div className="flex items-center gap-3">
+            <Button type="submit" disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save'}</Button>
+            <Message {...note} />
+          </div>
+        </form>
       </CardContent>
     </Card>
   );

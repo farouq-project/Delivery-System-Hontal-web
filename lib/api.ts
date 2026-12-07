@@ -49,6 +49,20 @@ api.interceptors.response.use(
   }
 );
 
+// Order via WhatsApp chat
+export const chatOrdersApi = {
+  list:        (status: 'active' | 'closed' | 'all' = 'active') => api.get('/whatsapp/intakes', { params: { status } }),
+  show:        (id: string) => api.get(`/whatsapp/intakes/${id}`),
+  chats:       () => api.get('/whatsapp/chats'),
+  start:       (conversationId: number) => api.post(`/whatsapp/chats/${conversationId}/start-order`),
+  setPrices:   (id: string, prices: Record<number, number>) => api.post(`/whatsapp/intakes/${id}/prices`, { prices }),
+  approveArea: (id: string) => api.post(`/whatsapp/intakes/${id}/approve-area`),
+  markPaid:    (id: string) => api.post(`/whatsapp/intakes/${id}/mark-paid`),
+  resume:      (id: string) => api.post(`/whatsapp/intakes/${id}/resume`),
+  cancel:      (id: string) => api.post(`/whatsapp/intakes/${id}/cancel`),
+  proof:       (id: string) => api.get(`/whatsapp/intakes/${id}/proof`, { responseType: 'blob' }),
+};
+
 export default api;
 
 // Auth — KL v2 requires terminal_id, branch_id, app_version for all logins
@@ -539,6 +553,7 @@ export const whatsappApi = {
   attention:      () => api.get('/whatsapp/attention'),
   resolveAttention: (conversationId: number) => api.post(`/whatsapp/conversations/${conversationId}/resolve`),
   orderMessages:  (orderId: number) => api.get(`/orders/${orderId}/whatsapp-messages`),
+  startOrder:     (conversationId: number) => api.post(`/whatsapp/chats/${conversationId}/start-order`),
 };
 
 // Admin alerts: the dashboard bell and web push devices

@@ -8,6 +8,7 @@ const en = {
     klotter: 'Klotter',
     live_map: 'Live Map',
     reports: 'Reports',
+    chat_orders: 'Chat orders',
     users: 'Users',
     settings: 'Settings',
     bi_overview: 'BI Overview',

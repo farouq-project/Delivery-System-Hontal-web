@@ -1010,6 +1010,102 @@ export interface WaOverview {
   /** The merchant's time zone; all WhatsApp times are shown in it */
   timezone: string;
   alert_channels: { push_configured: boolean; email_configured: boolean; push_devices: number; recipients: number };
+  /** Order via chat (Stage 2) */
+  intake?: WaIntakeSettings;
+}
+
+export interface WaIntakeSettings {
+  intake_enabled: boolean;
+  intake_keywords_enabled: boolean;
+  intake_keywords: string[] | null;
+  intake_ai_budget_usd: number;
+  intake_cod_enabled: boolean;
+  intake_transfer_enabled: boolean;
+  intake_bank_details: string | null;
+  payment_gateway_enabled: boolean;
+  payment_gateway: 'midtrans' | null;
+  payment_gateway_client_key: string | null;
+  payment_gateway_sandbox: boolean;
+  /** The server key is never sent back; only whether one is stored */
+  has_gateway_server_key: boolean;
+  default_keywords: string[];
+  ai_spent_usd: number;
+  ai_configured: boolean;
+  ai_model: string;
+  payment_notification_url: string;
+  /** Active product units with a price: what the bot can sell without asking the admin */
+  catalogue_priced: number;
+}
+
+export type WaIntakeStatus = 'collecting' | 'awaiting_admin' | 'awaiting_confirmation' | 'awaiting_payment' | 'payment_review'
+  | 'completed' | 'handed_over' | 'cancelled' | 'expired';
+
+export interface WaIntakeItem {
+  catalogue_id: number | null;
+  product_id: number | null;
+  name: string;
+  text: string;
+  unit: string | null;
+  quantity: number | null;
+  unit_price: number | null;
+  price_source: 'catalogue' | 'admin' | null;
+}
+
+/** An order the bot is collecting (or collected) in a WhatsApp chat */
+export interface WaIntake {
+  id: string;
+  status: WaIntakeStatus;
+  admin_reason: 'price' | 'area' | null;
+  handover_reason: string | null;
+  handover_text: string | null;
+  started_by: 'button' | 'admin_command' | 'keyword';
+  started_by_name: string | null;
+  pending_question: string | null;
+  customer: { id: number | null; name: string | null; is_new: boolean };
+  phone: string;
+  conversation_id: number;
+  window_open: boolean;
+  items: WaIntakeItem[];
+  total: number | null;
+  notes: string | null;
+  salutation: 'kak' | 'bu' | 'pak';
+  address: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  location_source: 'sharelock' | 'maps_link' | 'geocoded' | 'saved' | null;
+  location_confirmed: boolean;
+  distance_km: number | null;
+  out_of_area: boolean;
+  area_approved: boolean;
+  delivery_date: string | null;
+  delivery_date_requested: boolean;
+  payment_method: 'cod' | 'transfer' | 'gateway' | null;
+  payment_url: string | null;
+  paid_at: string | null;
+  has_proof: boolean;
+  proof_message_id: number | null;
+  order: { id: number; order_number: string; status: string } | null;
+  ai: { calls: number; input_tokens: number; cached_tokens: number; output_tokens: number; cost_usd: number };
+  last_customer_message_at: string | null;
+  reminded_at: string | null;
+  created_at: string;
+  updated_at: string;
+  closed_at: string | null;
+  /** Detail only */
+  messages?: { id: number; direction: 'inbound' | 'outbound'; event: string | null; type: string; body: string | null; status: string; created_at: string }[];
+  timezone?: string;
+}
+
+/** A recent WhatsApp chat, where an order can be started */
+export interface WaChatRow {
+  id: number;
+  name: string | null;
+  is_customer: boolean;
+  phone: string;
+  last_inbound_at: string;
+  window_open: boolean;
+  last_message: string | null;
+  intake: { id: string; status: WaIntakeStatus } | null;
 }
 
 /** A customer with questions the auto-reply could not answer, each kept with its own time */
