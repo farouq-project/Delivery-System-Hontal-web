@@ -73,6 +73,7 @@ export default function ReportsPage() {
   });
 
   const rows: CashierRow[] = data?.data?.data?.rows ?? [];
+  const cashierExcluded: number = data?.data?.data?.excluded_orders ?? 0;
   const products: ProductSummary | undefined = productData?.data?.data;
   const transferOrders = transferData?.data?.data ?? [];
 
@@ -126,6 +127,9 @@ export default function ReportsPage() {
         <div>
           <h1 className="text-2xl font-bold flex items-center gap-2"><ClipboardList className="h-6 w-6" /> Cashier Report</h1>
           <p className="text-gray-500 text-sm">Totals per cashier, grouped by payment method</p>
+          <p className="text-gray-400 text-xs mt-0.5">
+            Cancelled and failed orders are not counted{cashierExcluded > 0 ? ` (${cashierExcluded} in this date range)` : ''}.
+          </p>
         </div>
         <div className="flex items-center gap-3">
           <div className="space-y-1">

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ordersApi, whatsappApi } from '@/lib/api';
 import { DeliveryOrder, WaMessageRow } from '@/types';
@@ -19,7 +19,7 @@ function buildTrackingUrl(key: string): string {
 const WA_EVENT_LABELS: Record<string, string> = {
   assigned: 'Driver assigned', arriving: 'Arriving soon', delivered: 'Delivered',
   failed: 'Delivery problem', failed_admin: 'Admin alert', test: 'Test', auto_reply: 'Auto-reply (tracking link)',
-  inquiry_admin: 'Admin alert (customer question)', app_reply: 'Reply from WhatsApp app',
+  inquiry_admin: 'Admin alert (customer question)', app_reply: 'Reply from WhatsApp app', intake_bot: 'Chat bot',
 };
 
 const WA_STATUS_COLORS: Record<string, string> = {
@@ -104,6 +104,11 @@ export default function OrderDetail({ order, onClose }: Props) {
   const waMessages: WaMessageRow[] = waData?.data?.data ?? [];
   const merchantZone = useAuthStore((s) => s.user?.merchant?.timezone) ?? 'Asia/Jakarta';
   const waZone: string = waData?.data?.timezone ?? merchantZone; // the merchant's zone, whatever the browser's is
+  // The log is a scroll box that opens at the newest message
+  const waLogRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (waLogRef.current) waLogRef.current.scrollTop = waLogRef.current.scrollHeight;
+  }, [waMessages.length]);
 
   // On the way, but the driver's app sends no GPS: no "arriving soon" message, and estimates fall back
   const [openedAt] = useState(() => Date.now());
@@ -186,6 +191,7 @@ export default function OrderDetail({ order, onClose }: Props) {
             <div className="col-span-2">
               <p className="text-gray-400 text-xs">Delivery Address</p>
               <p className="font-medium">{order.delivery_address}</p>
+              {order.address_detail && <p className="text-xs text-gray-600 mt-0.5">Detail: {order.address_detail}</p>}
             </div>
             <div>
               <p className="text-gray-400 text-xs">Delivery Date</p>
@@ -268,7 +274,7 @@ export default function OrderDetail({ order, onClose }: Props) {
               <p className="text-xs font-medium text-gray-500 mb-2 uppercase tracking-wide">
                 WhatsApp <span className="normal-case font-normal text-gray-400">· times in {zoneLabel(waZone)}</span>
               </p>
-              <div className="space-y-2">
+              <div ref={waLogRef} className="space-y-2 max-h-72 overflow-y-auto pr-1">
                 {waMessages.map((m) => (
                   <div key={m.id} className="rounded-md border border-gray-200 px-3 py-2 text-sm">
                     <div className="flex flex-wrap items-center gap-2">

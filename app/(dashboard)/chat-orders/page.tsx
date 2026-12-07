@@ -8,7 +8,7 @@ import { Bot, ExternalLink, MapPin, MessageSquareText, Play, RefreshCw, X } from
 import { chatOrdersApi } from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
 import { cn, formatCurrency, formatDateInZone, formatInZone, getErrorMessage, zoneLabel } from '@/lib/utils';
-import type { WaChatRow, WaIntake, WaIntakeStatus } from '@/types';
+import type { WaChatMessage, WaChatRow, WaIntake, WaIntakeStatus } from '@/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -27,11 +27,72 @@ const STATUS: Record<WaIntakeStatus, { label: string; style: string }> = {
 
 const PAYMENT: Record<string, string> = { cod: 'Cash on delivery', transfer: 'Bank transfer', gateway: 'QRIS / e-wallet' };
 const SOURCE: Record<string, string> = { sharelock: 'shared location', maps_link: 'Maps link', geocoded: 'typed address', saved: 'saved address' };
-const STARTED: Record<string, string> = { button: 'Start order button', admin_command: '#order from the WhatsApp app', keyword: 'customer’s own words' };
+const STARTED: Record<string, string> = {
+  button: 'Start order button', admin_command: '#order from the WhatsApp app', keyword: 'customer’s own words',
+  order_change: 'a message about an order already made',
+};
 const PAY_ROLES = ['merchant_owner', 'dispatcher'];
+
+/** "Telur Omega (tray)" → "Telur Omega" */
+function bareName(label: string): string {
+  return label.replace(/\s*\([^)]*\)\s*$/, '') || label;
+}
 
 function qty(n: number | null) {
   return n === null ? '?' : new Intl.NumberFormat('id-ID', { maximumFractionDigits: 3 }).format(n);
+}
+
+/** A photo or file the customer sent: a thumbnail that opens full size (fetched with the login token) */
+function MediaThumb({ messageId }: { messageId: number }) {
+  const [open, setOpen] = useState(false);
+  const { data: url, isError } = useQuery({
+    queryKey: ['wa-media', messageId],
+    queryFn: async () => URL.createObjectURL((await chatOrdersApi.media(messageId)).data as Blob),
+    staleTime: Infinity,
+  });
+  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+  if (isError) return <p className="text-[11px] text-gray-400">File no longer available</p>;
+  if (!url) return <div className="h-24 w-24 rounded bg-gray-200 animate-pulse" />;
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className="block">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={url} alt="Sent by the customer" className="h-24 w-24 rounded border border-gray-200 object-cover bg-white" />
+      </button>
+      {open && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={() => setOpen(false)}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={url} alt="Sent by the customer" className="max-h-full max-w-full rounded bg-white" />
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Minutes since a time, refreshed every 30 seconds */
+function useNow(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(id);
+  }, []);
+  return now;
+}
+
+function waited(since: string, now: number): string {
+  const min = Math.max(0, Math.floor((now - new Date(since).getTime()) / 60_000));
+  return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
+}
+
+function MessageBody({ m }: { m: WaChatMessage }) {
+  return (
+    <>
+      {m.has_media && <MediaThumb messageId={m.id} />}
+      {m.location
+        ? <a className="text-blue-600 hover:underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps?q=${m.location.latitude},${m.location.longitude}`}>{m.body}</a>
+        : m.body}
+    </>
+  );
 }
 
 function Badge({ status, reason }: { status: WaIntakeStatus; reason?: string | null }) {
@@ -142,7 +203,7 @@ function IntakeDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const qc = useQueryClient();
   const role = useAuthStore((s) => s.user?.role) ?? '';
   const [error, setError] = useState<string | null>(null);
-  const [prices, setPrices] = useState<Record<number, string>>({});
+  const [prices, setPrices] = useState<Record<number, { price?: string; name?: string; unit?: string; save?: boolean }>>({});
 
   const { data: i, isLoading } = useQuery({
     queryKey: ['chat-order', id],
@@ -215,19 +276,32 @@ function IntakeDetail({ id, onClose }: { id: string; onClose: () => void }) {
           <form className="rounded-md bg-amber-50 px-3 py-2 text-amber-900 space-y-2"
             onSubmit={(e) => {
               e.preventDefault();
-              const map: Record<number, number> = {};
-              unpriced.forEach(({ index }) => { map[index] = Number(prices[index] ?? 0); });
+              const map: Record<number, { price: number; name?: string; unit?: string; save_as_product?: boolean }> = {};
+              unpriced.forEach(({ it, index }) => {
+                const p = prices[index] ?? {};
+                map[index] = { price: Number(p.price ?? 0), name: p.name ?? bareName(it.name), unit: p.unit ?? it.unit ?? '', save_as_product: !!p.save };
+              });
               act.mutate(() => chatOrdersApi.setPrices(i.id, map));
             }}>
-            <p>Not in the catalogue (or no price): set the price per unit. The bot then continues.</p>
-            {unpriced.map(({ it, index }) => (
-              <div key={index} className="flex flex-wrap items-center gap-2">
-                <span className="min-w-0 flex-1">{it.name} × {qty(it.quantity)}{it.unit ? ` ${it.unit}` : ''}</span>
-                <span className="text-xs">Rp</span>
-                <Input type="number" min={1} required className="w-32 bg-white" value={prices[index] ?? ''}
-                  onChange={(e) => setPrices({ ...prices, [index]: e.target.value })} />
-              </div>
-            ))}
+            <p>Not in the catalogue (or no price): check the name and unit and set the price per unit. The bot waits for this before the payment and summary.</p>
+            {unpriced.map(({ it, index }) => {
+              const p = prices[index] ?? {};
+              const set = (patch: Partial<typeof p>) => setPrices({ ...prices, [index]: { ...p, ...patch } });
+              return (
+                <div key={index} className="rounded border border-amber-200 bg-white/60 p-2 space-y-1.5">
+                  <p className="text-xs text-amber-800">Customer wrote “{it.text}” × {qty(it.quantity)}</p>
+                  <div className="grid gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+                    <Input aria-label="Product name" className="bg-white" value={p.name ?? bareName(it.name)} onChange={(e) => set({ name: e.target.value })} />
+                    <Input aria-label="Unit" placeholder="unit (tray, kg…)" className="bg-white" value={p.unit ?? it.unit ?? ''} onChange={(e) => set({ unit: e.target.value })} />
+                    <Input aria-label="Price per unit" type="number" min={1} required placeholder="Rp per unit" className="bg-white" value={p.price ?? ''} onChange={(e) => set({ price: e.target.value })} />
+                  </div>
+                  <label className="flex items-center gap-2 text-xs">
+                    <input type="checkbox" checked={!!p.save} onChange={(e) => set({ save: e.target.checked })} />
+                    Save as product (the bot knows it next time)
+                  </label>
+                </div>
+              );
+            })}
             <Button size="sm" type="submit" disabled={act.isPending}>Save prices</Button>
           </form>
         )}
@@ -290,6 +364,7 @@ function IntakeDetail({ id, onClose }: { id: string; onClose: () => void }) {
             <dt className="text-xs text-gray-500">Delivery location</dt>
             <dd>
               {i.address ?? <span className="text-gray-400">Not yet</span>}
+              {i.address_detail && i.address_detail !== i.address && <span className="block text-xs text-gray-700">Detail: {i.address_detail}</span>}
               {i.latitude !== null && i.longitude !== null && (
                 <a className="ml-1 inline-flex items-center gap-0.5 text-xs text-blue-600 hover:underline" target="_blank" rel="noreferrer"
                   href={`https://www.google.com/maps?q=${i.latitude},${i.longitude}`}><MapPin className="h-3 w-3" />Map</a>
@@ -330,7 +405,7 @@ function IntakeDetail({ id, onClose }: { id: string; onClose: () => void }) {
                   <div className={cn('max-w-[85%] rounded-lg px-3 py-1.5 text-sm whitespace-pre-wrap break-words',
                     mine ? (m.event === 'intake_bot' ? 'bg-violet-50 border border-violet-100' : 'bg-green-50 border border-green-100') : 'bg-gray-100')}>
                     {mine && <p className="text-[10px] font-medium text-gray-500 flex items-center gap-1">{m.event === 'intake_bot' ? <><Bot className="h-3 w-3" />Bot</> : 'Admin (WhatsApp app)'}</p>}
-                    {m.body}
+                    <MessageBody m={m} />
                     <p className="text-[10px] text-gray-400 text-right">{formatInZone(m.created_at, tz)}{mine && m.status === 'failed' ? ' · failed' : ''}</p>
                   </div>
                 </div>
@@ -345,6 +420,7 @@ function IntakeDetail({ id, onClose }: { id: string; onClose: () => void }) {
 
 function RecentChats({ onStarted }: { onStarted: (id: string) => void }) {
   const qc = useQueryClient();
+  const now = useNow();
   const [error, setError] = useState<Record<number, string>>({});
   const { data } = useQuery({
     queryKey: ['chat-orders-chats'],
@@ -375,8 +451,18 @@ function RecentChats({ onStarted }: { onStarted: (id: string) => void }) {
           {data.chats.map((c) => (
             <div key={c.id} className="flex flex-wrap items-center gap-3 py-2">
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium truncate">{c.name ?? c.phone} {!c.is_customer && <span className="text-[11px] font-normal text-gray-400">not a customer yet</span>}</p>
-                <p className="text-xs text-gray-500 truncate">“{c.last_message ?? '…'}” · {formatInZone(c.last_inbound_at, tz)}</p>
+                <p className="text-sm font-medium truncate">
+                  {c.name ?? c.phone} {!c.is_customer && <span className="text-[11px] font-normal text-gray-400">not a customer yet</span>}
+                  {c.waiting_since && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800">waiting {waited(c.waiting_since, now)}</span>}
+                </p>
+                <ul className="mt-0.5 space-y-0.5">
+                  {c.messages.map((m) => (
+                    <li key={m.id} className="text-xs text-gray-600 truncate">
+                      <span className="text-gray-400">{m.direction === 'inbound' ? 'Customer' : m.event === 'intake_bot' ? 'Bot' : 'Admin'} · {formatInZone(m.created_at, tz)}:</span> {m.body}
+                    </li>
+                  ))}
+                  {c.messages.length === 0 && <li className="text-xs text-gray-400">No messages in the last 3 days</li>}
+                </ul>
                 {error[c.id] && <p className="text-[11px] text-red-600">{error[c.id]}</p>}
               </div>
               {c.intake

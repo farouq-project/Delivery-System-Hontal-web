@@ -55,12 +55,14 @@ export const chatOrdersApi = {
   show:        (id: string) => api.get(`/whatsapp/intakes/${id}`),
   chats:       () => api.get('/whatsapp/chats'),
   start:       (conversationId: number) => api.post(`/whatsapp/chats/${conversationId}/start-order`),
-  setPrices:   (id: string, prices: Record<number, number>) => api.post(`/whatsapp/intakes/${id}/prices`, { prices }),
+  setPrices:   (id: string, prices: Record<number, number | { price: number; name?: string; unit?: string; save_as_product?: boolean }>) =>
+    api.post(`/whatsapp/intakes/${id}/prices`, { prices }),
   approveArea: (id: string) => api.post(`/whatsapp/intakes/${id}/approve-area`),
   markPaid:    (id: string) => api.post(`/whatsapp/intakes/${id}/mark-paid`),
   resume:      (id: string) => api.post(`/whatsapp/intakes/${id}/resume`),
   cancel:      (id: string) => api.post(`/whatsapp/intakes/${id}/cancel`),
   proof:       (id: string) => api.get(`/whatsapp/intakes/${id}/proof`, { responseType: 'blob' }),
+  media:       (messageId: number) => api.get(`/whatsapp/messages/${messageId}/media`, { responseType: 'blob' }),
 };
 
 export default api;

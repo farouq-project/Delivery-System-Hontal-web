@@ -121,6 +121,8 @@ export interface DeliveryOrder {
   status: OrderStatus;
   notes: string | null;
   delivery_notes?: string | null;
+  /** Block, house number, landmark the customer gave (chat orders), apart from the map address */
+  address_detail?: string | null;
   cashier_name: CashierName | null;
   payment_method: PaymentMethod | null;
   order_created_at: string;
@@ -1035,6 +1037,15 @@ export interface WaIntakeSettings {
   payment_notification_url: string;
   /** Active product units with a price: what the bot can sell without asking the admin */
   catalogue_priced: number;
+  intake_greeting: string | null;
+  intake_bot_reply: string | null;
+  intake_cannot_answer: string | null;
+  /** Seconds the bot waits before answering (random between min and max) */
+  intake_reply_delay_min: number;
+  intake_reply_delay_max: number;
+  intake_remind_minutes: number;
+  intake_expire_minutes: number;
+  default_texts: { greeting: string; bot_reply: string; cannot_answer: string };
 }
 
 export type WaIntakeStatus = 'collecting' | 'awaiting_admin' | 'awaiting_confirmation' | 'awaiting_payment' | 'payment_review'
@@ -1058,7 +1069,7 @@ export interface WaIntake {
   admin_reason: 'price' | 'area' | null;
   handover_reason: string | null;
   handover_text: string | null;
-  started_by: 'button' | 'admin_command' | 'keyword';
+  started_by: 'button' | 'admin_command' | 'keyword' | 'order_change';
   started_by_name: string | null;
   pending_question: string | null;
   customer: { id: number | null; name: string | null; is_new: boolean };
@@ -1070,6 +1081,7 @@ export interface WaIntake {
   notes: string | null;
   salutation: 'kak' | 'bu' | 'pak';
   address: string | null;
+  address_detail: string | null;
   latitude: number | null;
   longitude: number | null;
   location_source: 'sharelock' | 'maps_link' | 'geocoded' | 'saved' | null;
@@ -1092,8 +1104,21 @@ export interface WaIntake {
   updated_at: string;
   closed_at: string | null;
   /** Detail only */
-  messages?: { id: number; direction: 'inbound' | 'outbound'; event: string | null; type: string; body: string | null; status: string; created_at: string }[];
+  messages?: WaChatMessage[];
   timezone?: string;
+}
+
+/** A chat message as Chat orders shows it (the tapped button's text, "📷 Foto" with a file to open…) */
+export interface WaChatMessage {
+  id: number;
+  direction: 'inbound' | 'outbound';
+  event: string | null;
+  type: string;
+  body: string | null;
+  status: string;
+  created_at: string;
+  has_media: boolean;
+  location: { latitude: number; longitude: number } | null;
 }
 
 /** A recent WhatsApp chat, where an order can be started */
@@ -1105,6 +1130,10 @@ export interface WaChatRow {
   last_inbound_at: string;
   window_open: boolean;
   last_message: string | null;
+  /** The last few messages, newest last */
+  messages: WaChatMessage[];
+  /** The customer has been waiting for a reply since */
+  waiting_since: string | null;
   intake: { id: string; status: WaIntakeStatus } | null;
 }
 

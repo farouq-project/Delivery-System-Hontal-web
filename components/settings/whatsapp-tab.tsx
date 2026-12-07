@@ -481,6 +481,13 @@ function IntakeCard({ overview }: { overview: WaOverview }) {
     payment_gateway_enabled: i?.payment_gateway_enabled ?? false,
     payment_gateway_server_key: '',
     payment_gateway_client_key: i?.payment_gateway_client_key ?? '',
+    intake_greeting: i?.intake_greeting ?? '',
+    intake_bot_reply: i?.intake_bot_reply ?? '',
+    intake_cannot_answer: i?.intake_cannot_answer ?? '',
+    intake_reply_delay_min: i?.intake_reply_delay_min ?? 90,
+    intake_reply_delay_max: i?.intake_reply_delay_max ?? 150,
+    intake_remind_minutes: i?.intake_remind_minutes ?? 60,
+    intake_expire_minutes: i?.intake_expire_minutes ?? 360,
   });
   const [note, setNote] = useState<{ error?: string | null; ok?: string | null }>({});
   const save = useMutation({
@@ -496,6 +503,13 @@ function IntakeCard({ overview }: { overview: WaOverview }) {
       payment_gateway: form.payment_gateway_enabled || i?.has_gateway_server_key || form.payment_gateway_server_key ? 'midtrans' : null,
       payment_gateway_server_key: form.payment_gateway_server_key,
       payment_gateway_client_key: form.payment_gateway_client_key,
+      intake_greeting: form.intake_greeting,
+      intake_bot_reply: form.intake_bot_reply,
+      intake_cannot_answer: form.intake_cannot_answer,
+      intake_reply_delay_min: Number(form.intake_reply_delay_min),
+      intake_reply_delay_max: Number(form.intake_reply_delay_max),
+      intake_remind_minutes: Number(form.intake_remind_minutes),
+      intake_expire_minutes: Number(form.intake_expire_minutes),
     }),
     onSuccess: (res) => {
       qc.setQueryData(OVERVIEW_KEY, res.data.data);
@@ -530,6 +544,47 @@ function IntakeCard({ overview }: { overview: WaOverview }) {
               <div className="rounded-md bg-gray-50 px-3 py-2 text-xs text-gray-600 space-y-1">
                 <p>In the WhatsApp Business app, put a command inside a normal sentence (the customer sees it):</p>
                 <p><code>#order</code> starts the bot · <code>#bot</code> resumes it · <code>#stop</code> cancels it. Any other reply from the app pauses the bot for that chat.</p>
+              </div>
+
+              <div className="space-y-3">
+                <p className="text-sm font-medium">What the bot says</p>
+                {([
+                  ['intake_greeting', 'First message', 'greeting', 'Asks what the customer wants to order. {shop} becomes your shop name.'],
+                  ['intake_bot_reply', 'When asked “is this a bot?”', 'bot_reply', 'Honest: an automated system, and the admin is there. Asked again, the admin takes over.'],
+                  ['intake_cannot_answer', 'When the bot can’t answer', 'cannot_answer', 'Sent when the admin takes over: questions the bot can’t answer, more questions about the system, changes to an order already made.'],
+                ] as const).map(([key, label, def, hint]) => (
+                  <div key={key}>
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor={`wa-${key}`}>{label}</Label>
+                      <button type="button" className="text-xs text-blue-600 hover:underline" onClick={() => setForm({ ...form, [key]: '' })}>Use default</button>
+                    </div>
+                    <textarea id={`wa-${key}`} rows={2} maxLength={500} className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+                      placeholder={i.default_texts[def]} value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} />
+                    <p className="text-[11px] text-gray-400">{hint} Empty = the default shown. “kak” becomes Bu/Pak when the customer asks.</p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-sm font-medium">Timing</p>
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <Label htmlFor="wa-delay-min">Answer after</Label>
+                  <Input id="wa-delay-min" type="number" min={0} max={600} className="w-20" value={form.intake_reply_delay_min}
+                    onChange={(e) => setForm({ ...form, intake_reply_delay_min: Number(e.target.value) })} />
+                  <span className="text-gray-500">to</span>
+                  <Input id="wa-delay-max" type="number" min={0} max={600} className="w-20" value={form.intake_reply_delay_max}
+                    onChange={(e) => setForm({ ...form, intake_reply_delay_max: Number(e.target.value) })} />
+                  <span className="text-gray-500">seconds (random), with “typing…” shown just before</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <Label htmlFor="wa-remind">Reminder after</Label>
+                  <Input id="wa-remind" type="number" min={1} max={1380} className="w-20" value={form.intake_remind_minutes}
+                    onChange={(e) => setForm({ ...form, intake_remind_minutes: Number(e.target.value) })} />
+                  <Label htmlFor="wa-expire">min of silence, expires after</Label>
+                  <Input id="wa-expire" type="number" min={2} max={1380} className="w-20" value={form.intake_expire_minutes}
+                    onChange={(e) => setForm({ ...form, intake_expire_minutes: Number(e.target.value) })} />
+                  <span className="text-gray-500">min (admins alerted)</span>
+                </div>
               </div>
 
               <div className="space-y-2">
