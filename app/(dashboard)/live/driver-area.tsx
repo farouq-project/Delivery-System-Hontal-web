@@ -5,6 +5,7 @@ import { GripVertical, Lock, WifiOff, X } from 'lucide-react';
 import { LiveDriver, Route, RouteAssignment, RouteStop } from '@/types';
 import { DRIVER_STATUS_COLORS, STATUS_COLORS, formatDate, orderProductLines } from '@/lib/utils';
 import { driverColors, NO_ROUTE_COLOR } from './colors';
+import OptimiseAgain from './optimise-again';
 
 interface Props {
   drivers: LiveDriver[];
@@ -108,6 +109,7 @@ export default function DriverArea({
               canReorder={canReorder}
               saving={savingAssignmentId === col.assignment?.id}
               onFocusStop={onFocusStop}
+              routeId={route?.id ?? null}
             />
           ))}
         </DragDropContext>
@@ -125,9 +127,10 @@ interface ColumnProps {
   canReorder: boolean;
   saving: boolean;
   onFocusStop: (stop: RouteStop) => void;
+  routeId: number | null;
 }
 
-function DriverColumn({ column, color, stale, selected, onSelect, canReorder, saving, onFocusStop }: ColumnProps) {
+function DriverColumn({ column, color, stale, selected, onSelect, canReorder, saving, onFocusStop, routeId }: ColumnProps) {
   const { live, assignment } = column;
   const stops = assignment ? [...assignment.stops].sort((a, b) => a.stop_sequence - b.stop_sequence) : [];
   const done = stops.filter(isDone).length;
@@ -171,6 +174,11 @@ function DriverColumn({ column, color, stale, selected, onSelect, canReorder, sa
           {saving && <span className="ml-auto text-blue-500">Saving…</span>}
         </div>
       </button>
+
+      {/* Shortest order by road for the stops not done yet (owner / admin, on request) */}
+      {canReorder && routeId && assignment && stops.length - done >= 2 && (
+        <OptimiseAgain key={assignment.id} routeId={routeId} assignmentId={assignment.id} />
+      )}
 
       {/* Stops */}
       {assignment ? (

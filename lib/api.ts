@@ -233,6 +233,11 @@ export const routesApi = {
   // Full new order of one driver's stops (every stop of the assignment, once)
   reorderStops: (routeId: number, assignmentId: number, stopIds: number[]) =>
     api.post(`/routes/${routeId}/assignments/${assignmentId}/reorder`, { stop_ids: stopIds }),
+  // "Optimise again": apply=false shows the distance before and after; apply=true saves it
+  optimise: (routeId: number, assignmentId: number, apply: boolean) =>
+    api.post(`/routes/${routeId}/assignments/${assignmentId}/optimise`, { apply }),
+  undoSequenceChange: (routeId: number, changeId: number) =>
+    api.post(`/routes/${routeId}/sequence-changes/${changeId}/undo`),
   // Street routes for the live map: each path is [lat, lng] points in visiting order
   roadPaths: (paths: [number, number][][]) =>
     api.post('/routes/road-paths', { paths }),
