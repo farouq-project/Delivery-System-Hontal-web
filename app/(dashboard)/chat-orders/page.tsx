@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bot, ExternalLink, MapPin, MessageSquareText, Play, RefreshCw, X } from 'lucide-react';
+import { Bot, Check, ExternalLink, MapPin, MessageSquareText, Play, RefreshCw, X } from 'lucide-react';
 import { chatOrdersApi } from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
 import { cn, formatCurrency, formatDateInZone, formatInZone, getErrorMessage, zoneLabel } from '@/lib/utils';
@@ -85,6 +85,9 @@ function waited(since: string, now: number): string {
 }
 
 function MessageBody({ m }: { m: WaChatMessage }) {
+  if (m.deleted) {
+    return <span className="italic text-gray-400">{m.body}</span>;
+  }
   return (
     <>
       {m.has_media && <MediaThumb messageId={m.id} />}
@@ -436,6 +439,12 @@ function RecentChats({ onStarted }: { onStarted: (id: string) => void }) {
     },
     onError: (err, id) => setError((e) => ({ ...e, [id]: getErrorMessage(err) ?? 'Could not start.' })),
   });
+  // "Mark handled": the admin dealt with the chat; the bot never reads what came before
+  const handled = useMutation({
+    mutationFn: (id: number) => chatOrdersApi.handled(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['chat-orders-chats'] }),
+    onError: (err, id) => setError((e) => ({ ...e, [id]: getErrorMessage(err) ?? 'Could not mark as handled.' })),
+  });
   if (!data) return null;
   const tz = data.timezone;
 
@@ -453,18 +462,27 @@ function RecentChats({ onStarted }: { onStarted: (id: string) => void }) {
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium truncate">
                   {c.name ?? c.phone} {!c.is_customer && <span className="text-[11px] font-normal text-gray-400">not a customer yet</span>}
-                  {c.waiting_since && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800">waiting {waited(c.waiting_since, now)}</span>}
+                  {c.waiting_since && (c.window_open
+                    ? <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800">waiting {waited(c.waiting_since, now)}</span>
+                    : <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600">tidak dibalas (lewat 24 jam)</span>)}
                 </p>
                 <ul className="mt-0.5 space-y-0.5">
                   {c.messages.map((m) => (
                     <li key={m.id} className="text-xs text-gray-600 truncate">
-                      <span className="text-gray-400">{m.direction === 'inbound' ? 'Customer' : m.event === 'intake_bot' ? 'Bot' : 'Admin'} · {formatInZone(m.created_at, tz)}:</span> {m.body}
+                      <span className="text-gray-400">{m.direction === 'inbound' ? 'Customer' : m.event === 'intake_bot' ? 'Bot' : 'Admin'} · {formatInZone(m.created_at, tz)}:</span>{' '}
+                      {m.deleted ? <span className="italic text-gray-400">{m.body}</span> : m.body}
                     </li>
                   ))}
                   {c.messages.length === 0 && <li className="text-xs text-gray-400">No messages in the last 3 days</li>}
                 </ul>
                 {error[c.id] && <p className="text-[11px] text-red-600">{error[c.id]}</p>}
               </div>
+              {c.waiting_since && (
+                <Button size="sm" variant="ghost" disabled={handled.isPending} title="The customer was answered elsewhere, or needs no reply"
+                  onClick={() => handled.mutate(c.id)}>
+                  <Check className="h-3.5 w-3.5 mr-1" />Mark handled
+                </Button>
+              )}
               {c.intake
                 ? <button type="button" className="text-xs text-blue-600 hover:underline inline-flex items-center gap-1" onClick={() => onStarted(c.intake!.id)}>
                     <Badge status={c.intake.status} /> <ExternalLink className="h-3 w-3" />

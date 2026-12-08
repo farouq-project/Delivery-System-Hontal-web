@@ -55,6 +55,7 @@ export const chatOrdersApi = {
   show:        (id: string) => api.get(`/whatsapp/intakes/${id}`),
   chats:       () => api.get('/whatsapp/chats'),
   start:       (conversationId: number) => api.post(`/whatsapp/chats/${conversationId}/start-order`),
+  handled:     (conversationId: number) => api.post(`/whatsapp/chats/${conversationId}/handled`),
   setPrices:   (id: string, prices: Record<number, number | { price: number; name?: string; unit?: string; save_as_product?: boolean }>) =>
     api.post(`/whatsapp/intakes/${id}/prices`, { prices }),
   approveArea: (id: string) => api.post(`/whatsapp/intakes/${id}/approve-area`),

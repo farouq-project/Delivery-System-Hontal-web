@@ -1119,6 +1119,8 @@ export interface WaChatMessage {
   created_at: string;
   has_media: boolean;
   location: { latitude: number; longitude: number } | null;
+  /** The customer deleted a message (shown as "Pesan dihapus pelanggan") */
+  deleted?: boolean;
 }
 
 /** A recent WhatsApp chat, where an order can be started */
@@ -1134,6 +1136,8 @@ export interface WaChatRow {
   messages: WaChatMessage[];
   /** The customer has been waiting for a reply since */
   waiting_since: string | null;
+  /** The admin's last "Mark handled" */
+  handled_at?: string | null;
   intake: { id: string; status: WaIntakeStatus } | null;
 }
 
