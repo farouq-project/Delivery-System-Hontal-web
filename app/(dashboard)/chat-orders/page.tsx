@@ -8,8 +8,9 @@ import { Bot, Check, ExternalLink, MapPin, MessageSquareText, Play, RefreshCw, X
 import { chatOrdersApi } from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
 import { cn, formatCurrency, formatDateInZone, formatInZone, getErrorMessage, zoneLabel } from '@/lib/utils';
-import type { WaChatMessage, WaChatRow, WaIntake, WaIntakeStatus } from '@/types';
+import type { WaChatMessage, WaChatRow, WaIntake, WaIntakeFollowup, WaIntakeStatus } from '@/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import Lightbox from './lightbox';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
@@ -30,8 +31,11 @@ const SOURCE: Record<string, string> = { sharelock: 'shared location', maps_link
 const STARTED: Record<string, string> = {
   button: 'Start order button', admin_command: '#order from the WhatsApp app', keyword: 'customer’s own words',
   order_change: 'a message about an order already made',
+  followup: 'the customer’s message after an earlier order',
 };
 const PAY_ROLES = ['merchant_owner', 'dispatcher'];
+/** Order notifications in a chat ("the driver is on the way" answers a waiting status question) */
+const NOTIFICATIONS = ['assigned', 'arriving', 'delivered', 'failed'];
 
 /** "Telur Omega (tray)" → "Telur Omega" */
 function bareName(label: string): string {
@@ -59,12 +63,7 @@ function MediaThumb({ messageId }: { messageId: number }) {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={url} alt="Sent by the customer" className="h-24 w-24 rounded border border-gray-200 object-cover bg-white" />
       </button>
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={() => setOpen(false)}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={url} alt="Sent by the customer" className="max-h-full max-w-full rounded bg-white" />
-        </div>
-      )}
+      {open && <Lightbox src={url} alt="Sent by the customer" onClose={() => setOpen(false)} />}
     </>
   );
 }
@@ -95,6 +94,35 @@ function MessageBody({ m }: { m: WaChatMessage }) {
         ? <a className="text-blue-600 hover:underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps?q=${m.location.latitude},${m.location.longitude}`}>{m.body}</a>
         : m.body}
     </>
+  );
+}
+
+/** After the order: following up, quiet while the admin replies, or paused */
+function FollowupChip({ f }: { f: WaIntakeFollowup }) {
+  const [label, style] = f.paused ? ['Bot paused', 'bg-orange-100 text-orange-800']
+    : f.quiet_until ? ['Admin replying', 'bg-gray-100 text-gray-600'] : ['Following up', 'bg-sky-100 text-sky-700'];
+  return <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap', style)}>{label}</span>;
+}
+
+/** What the bot does after the order, its limits, and "Resume bot" when it is paused */
+function FollowupPanel({ i, tz, busy, onResume }: { i: WaIntake; tz: string; busy: boolean; onResume: () => void }) {
+  const f = i.followup!;
+  return (
+    <div className={cn('rounded-md px-3 py-2', f.paused ? 'bg-orange-50 text-orange-900' : 'bg-sky-50 text-sky-900')}>
+      {f.paused
+        ? <p>Bot paused after the order: {f.pause_reason === 'auto_pause' ? `handed to you more than ${f.max_handovers} times for this order` : f.pause_text}. Please check the chat.</p>
+        : f.quiet_until
+          ? <p>You replied from the WhatsApp app: the bot stays quiet in this chat until {formatInZone(f.quiet_until, tz)}.</p>
+          : f.mode === 'delivered'
+            ? <p>Delivered: for a few hours the bot still answers “sudah sampai?”; anything else waits for you.</p>
+            : <p>The bot stays with the customer until the order is delivered, failed or cancelled: it answers status questions, and passes change requests and questions to you (the order is never changed by the bot).</p>}
+      <p className="mt-1 text-xs opacity-80">
+        Handed to you {f.handovers} of {f.max_handovers} times before it pauses · AI {f.ai_calls} of {f.ai_cap} calls for this order
+      </p>
+      {i.can_resume && (i.window_open
+        ? <Button size="sm" className="mt-2" disabled={busy} onClick={onResume}><Play className="h-3.5 w-3.5 mr-1" />Resume bot</Button>
+        : <p className="text-xs mt-1">The customer has not written for 24 hours, so the bot cannot message them.</p>)}
+    </div>
   );
 }
 
@@ -178,7 +206,10 @@ function ChatOrders() {
                 className={cn('w-full text-left rounded-md border px-3 py-2 hover:bg-gray-50', selected === i.id ? 'border-blue-400 bg-blue-50/40' : 'border-gray-200')}>
                 <div className="flex items-center justify-between gap-2">
                   <p className="font-medium text-sm truncate min-w-0">{i.customer.name ?? i.phone}</p>
-                  <Badge status={i.status} reason={i.admin_reason} />
+                  <span className="flex items-center gap-1">
+                    <Badge status={i.status} reason={i.admin_reason} />
+                    {i.followup?.mode && <FollowupChip f={i.followup} />}
+                  </span>
                 </div>
                 <p className="text-xs text-gray-500 truncate">
                   {i.items.length ? i.items.map((it) => `${it.name} × ${qty(it.quantity)}`).join(', ') : 'No products yet'}
@@ -215,12 +246,17 @@ function IntakeDetail({ id, onClose }: { id: string; onClose: () => void }) {
   });
 
   // The proof photo needs the login token, so it is fetched as a blob and shown from a local URL
-  const { data: proofUrl } = useQuery({
+  const { data: proof } = useQuery({
     queryKey: ['chat-order-proof', id],
-    queryFn: async () => URL.createObjectURL((await chatOrdersApi.proof(id)).data as Blob),
+    queryFn: async () => {
+      const blob = (await chatOrdersApi.proof(id)).data as Blob;
+      return { url: URL.createObjectURL(blob), pdf: blob.type === 'application/pdf' };
+    },
     enabled: !!i?.has_proof,
     staleTime: Infinity,
   });
+  const proofUrl = proof?.url;
+  const [proofOpen, setProofOpen] = useState(false);
   useEffect(() => () => { if (proofUrl) URL.revokeObjectURL(proofUrl); }, [proofUrl]);
 
   const act = useMutation({
@@ -256,6 +292,8 @@ function IntakeDetail({ id, onClose }: { id: string; onClose: () => void }) {
         <Button size="sm" variant="ghost" onClick={onClose} aria-label="Close"><X className="h-4 w-4" /></Button>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
+        {i.followup && i.followup.mode && <FollowupPanel i={i} tz={tz} busy={act.isPending} onResume={() => act.mutate(() => chatOrdersApi.resume(i.id))} />}
+
         {i.status === 'handed_over' && (
           <div className="rounded-md bg-orange-50 px-3 py-2 text-orange-900">
             <p>Bot paused: {i.handover_reason === 'admin_replied' ? 'you replied from the WhatsApp app' : i.handover_text}.</p>
@@ -314,12 +352,15 @@ function IntakeDetail({ id, onClose }: { id: string; onClose: () => void }) {
             {i.payment_method === 'transfer'
               ? <p>{i.has_proof || i.proof_message_id ? 'The customer sent a transfer proof. Check it in your bank, then mark it paid to create the order.' : 'Waiting for the transfer proof photo.'}</p>
               : <p>Waiting for the online payment (Midtrans notifies Hontal when it is paid).</p>}
-            {proofUrl && (
-              <a href={proofUrl} target="_blank" rel="noreferrer">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={proofUrl} alt="Transfer proof" className="max-h-72 rounded border border-violet-200 bg-white" />
-              </a>
+            {proof && (
+              <button type="button" onClick={() => setProofOpen(true)} className="block" title="Open the proof">
+                {proof.pdf
+                  ? <span className="inline-block rounded border border-violet-200 bg-white px-3 py-2 text-violet-700 underline">📄 Open the transfer proof (PDF)</span>
+                  // eslint-disable-next-line @next/next/no-img-element
+                  : <img src={proof.url} alt="Transfer proof" className="max-h-72 cursor-zoom-in rounded border border-violet-200 bg-white" />}
+              </button>
             )}
+            {proof && proofOpen && <Lightbox src={proof.url} pdf={proof.pdf} alt="Transfer proof" onClose={() => setProofOpen(false)} />}
             {!i.has_proof && i.proof_message_id && <p className="text-xs">The photo could not be downloaded; see it in the WhatsApp app.</p>}
             {i.payment_method === 'transfer' && (PAY_ROLES.includes(role)
               ? <Button size="sm" disabled={act.isPending} onClick={() => { if (confirm(`Mark ${formatCurrency(i.total ?? total)} as received and create the order?`)) act.mutate(() => chatOrdersApi.markPaid(i.id)); }}>
@@ -469,7 +510,7 @@ function RecentChats({ onStarted }: { onStarted: (id: string) => void }) {
                 <ul className="mt-0.5 space-y-0.5">
                   {c.messages.map((m) => (
                     <li key={m.id} className="text-xs text-gray-600 truncate">
-                      <span className="text-gray-400">{m.direction === 'inbound' ? 'Customer' : m.event === 'intake_bot' ? 'Bot' : 'Admin'} · {formatInZone(m.created_at, tz)}:</span>{' '}
+                      <span className="text-gray-400">{m.direction === 'inbound' ? 'Customer' : m.event === 'intake_bot' ? 'Bot' : NOTIFICATIONS.includes(m.event ?? '') ? 'Notification' : 'Admin'} · {formatInZone(m.created_at, tz)}:</span>{' '}
                       {m.deleted ? <span className="italic text-gray-400">{m.body}</span> : m.body}
                     </li>
                   ))}

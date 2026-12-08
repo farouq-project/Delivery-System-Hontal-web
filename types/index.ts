@@ -1040,12 +1040,16 @@ export interface WaIntakeSettings {
   intake_greeting: string | null;
   intake_bot_reply: string | null;
   intake_cannot_answer: string | null;
+  /** After an order: the reply to a change request (null = the default) */
+  intake_change_reply: string | null;
+  /** After an order: at most this many AI calls per order, then the admin takes over */
+  intake_followup_ai_cap: number;
   /** Seconds the bot waits before answering (random between min and max) */
   intake_reply_delay_min: number;
   intake_reply_delay_max: number;
   intake_remind_minutes: number;
   intake_expire_minutes: number;
-  default_texts: { greeting: string; bot_reply: string; cannot_answer: string };
+  default_texts: { greeting: string; bot_reply: string; cannot_answer: string; change_reply: string };
 }
 
 export type WaIntakeStatus = 'collecting' | 'awaiting_admin' | 'awaiting_confirmation' | 'awaiting_payment' | 'payment_review'
@@ -1069,7 +1073,7 @@ export interface WaIntake {
   admin_reason: 'price' | 'area' | null;
   handover_reason: string | null;
   handover_text: string | null;
-  started_by: 'button' | 'admin_command' | 'keyword' | 'order_change';
+  started_by: 'button' | 'admin_command' | 'keyword' | 'order_change' | 'followup';
   started_by_name: string | null;
   pending_question: string | null;
   customer: { id: number | null; name: string | null; is_new: boolean };
@@ -1097,6 +1101,10 @@ export interface WaIntake {
   has_proof: boolean;
   proof_message_id: number | null;
   order: { id: number; order_number: string; status: string } | null;
+  /** After the order: the bot follows up until it is delivered, failed or cancelled */
+  followup: WaIntakeFollowup | null;
+  /** The bot is paused here and can be resumed (with the admin, or paused / quiet after the order) */
+  can_resume: boolean;
   ai: { calls: number; input_tokens: number; cached_tokens: number; output_tokens: number; cost_usd: number };
   last_customer_message_at: string | null;
   reminded_at: string | null;
@@ -1106,6 +1114,20 @@ export interface WaIntake {
   /** Detail only */
   messages?: WaChatMessage[];
   timezone?: string;
+}
+
+export interface WaIntakeFollowup {
+  /** active = order not finished; delivered = within hours of delivery (status questions only); null = done */
+  mode: 'active' | 'delivered' | null;
+  paused: boolean;
+  pause_reason: 'auto_pause' | 'admin_stop' | string | null;
+  pause_text: string | null;
+  /** The admin replied from the WhatsApp app: the bot is quiet until then */
+  quiet_until: string | null;
+  handovers: number;
+  max_handovers: number;
+  ai_calls: number;
+  ai_cap: number;
 }
 
 /** A chat message as Chat orders shows it (the tapped button's text, "📷 Foto" with a file to open…) */

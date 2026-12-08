@@ -484,6 +484,8 @@ function IntakeCard({ overview }: { overview: WaOverview }) {
     intake_greeting: i?.intake_greeting ?? '',
     intake_bot_reply: i?.intake_bot_reply ?? '',
     intake_cannot_answer: i?.intake_cannot_answer ?? '',
+    intake_change_reply: i?.intake_change_reply ?? '',
+    intake_followup_ai_cap: i?.intake_followup_ai_cap ?? 10,
     intake_reply_delay_min: i?.intake_reply_delay_min ?? 90,
     intake_reply_delay_max: i?.intake_reply_delay_max ?? 150,
     intake_remind_minutes: i?.intake_remind_minutes ?? 60,
@@ -506,6 +508,8 @@ function IntakeCard({ overview }: { overview: WaOverview }) {
       intake_greeting: form.intake_greeting,
       intake_bot_reply: form.intake_bot_reply,
       intake_cannot_answer: form.intake_cannot_answer,
+      intake_change_reply: form.intake_change_reply,
+      intake_followup_ai_cap: Number(form.intake_followup_ai_cap),
       intake_reply_delay_min: Number(form.intake_reply_delay_min),
       intake_reply_delay_max: Number(form.intake_reply_delay_max),
       intake_remind_minutes: Number(form.intake_remind_minutes),
@@ -543,7 +547,7 @@ function IntakeCard({ overview }: { overview: WaOverview }) {
               )}
               <div className="rounded-md bg-gray-50 px-3 py-2 text-xs text-gray-600 space-y-1">
                 <p>In the WhatsApp Business app, put a command inside a normal sentence (the customer sees it):</p>
-                <p><code>#order</code> starts the bot · <code>#bot</code> resumes it · <code>#stop</code> cancels it. Any other reply from the app pauses the bot for that chat.</p>
+                <p><code>#order</code> starts the bot · <code>#bot</code> resumes it · <code>#stop</code> cancels it (after an order: pauses it). Any other reply from the app pauses the bot for that chat; after an order, for 10 minutes.</p>
               </div>
 
               <div className="space-y-3">
@@ -551,7 +555,8 @@ function IntakeCard({ overview }: { overview: WaOverview }) {
                 {([
                   ['intake_greeting', 'First message', 'greeting', 'Asks what the customer wants to order. {shop} becomes your shop name.'],
                   ['intake_bot_reply', 'When asked “is this a bot?”', 'bot_reply', 'Honest: an automated system, and the admin is there. Asked again, the admin takes over.'],
-                  ['intake_cannot_answer', 'When the bot can’t answer', 'cannot_answer', 'Sent when the admin takes over: questions the bot can’t answer, more questions about the system, changes to an order already made.'],
+                  ['intake_cannot_answer', 'When the bot can’t answer', 'cannot_answer', 'Sent when the admin takes over: questions the bot can’t answer, more questions about the system.'],
+                  ['intake_change_reply', 'Change to an order already made', 'change_reply', 'After the order (more items, another day or address, cancel): the bot never changes the order; you are alerted to confirm.'],
                 ] as const).map(([key, label, def, hint]) => (
                   <div key={key}>
                     <div className="flex items-center justify-between">
@@ -584,6 +589,12 @@ function IntakeCard({ overview }: { overview: WaOverview }) {
                   <Input id="wa-expire" type="number" min={2} max={1380} className="w-20" value={form.intake_expire_minutes}
                     onChange={(e) => setForm({ ...form, intake_expire_minutes: Number(e.target.value) })} />
                   <span className="text-gray-500">min (admins alerted)</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <Label htmlFor="wa-ai-cap">After an order, use AI at most</Label>
+                  <Input id="wa-ai-cap" type="number" min={1} max={50} className="w-20" value={form.intake_followup_ai_cap}
+                    onChange={(e) => setForm({ ...form, intake_followup_ai_cap: Number(e.target.value) })} />
+                  <span className="text-gray-500">times per order (status questions and thanks need none); then the admin takes over</span>
                 </div>
               </div>
 
