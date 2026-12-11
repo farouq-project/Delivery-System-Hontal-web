@@ -32,6 +32,7 @@ const STARTED: Record<string, string> = {
   button: 'Start order button', admin_command: '#order from the WhatsApp app', keyword: 'customer’s own words',
   order_change: 'a message about an order already made',
   followup: 'the customer’s message after an earlier order',
+  catalogue: 'the customer’s question about the products',
 };
 const PAY_ROLES = ['merchant_owner', 'dispatcher'];
 /** Order notifications in a chat ("the driver is on the way" answers a waiting status question) */
@@ -105,12 +106,13 @@ function FollowupChip({ f }: { f: WaIntakeFollowup }) {
 }
 
 /** What the bot does after the order, its limits, and "Resume bot" when it is paused */
-function FollowupPanel({ i, tz, busy, onResume }: { i: WaIntake; tz: string; busy: boolean; onResume: () => void }) {
+function FollowupPanel({ i, tz, busy, onResume, onClose }: { i: WaIntake; tz: string; busy: boolean; onResume: () => void; onClose: () => void }) {
   const f = i.followup!;
   return (
     <div className={cn('rounded-md px-3 py-2', f.paused ? 'bg-orange-50 text-orange-900' : 'bg-sky-50 text-sky-900')}>
       {f.paused
-        ? <p>Bot paused after the order: {f.pause_reason === 'auto_pause' ? `handed to you more than ${f.max_handovers} times for this order` : f.pause_text}. Please check the chat.</p>
+        ? <p>{f.pause_reason === 'admin_closed' ? 'You stopped the bot following up this order.'
+            : `Bot paused after the order: ${f.pause_reason === 'auto_pause' ? `handed to you more than ${f.max_handovers} times for this order` : f.pause_text}. Please check the chat.`}</p>
         : f.quiet_until
           ? <p>You replied from the WhatsApp app: the bot stays quiet in this chat until {formatInZone(f.quiet_until, tz)}.</p>
           : f.mode === 'delivered'
@@ -119,9 +121,13 @@ function FollowupPanel({ i, tz, busy, onResume }: { i: WaIntake; tz: string; bus
       <p className="mt-1 text-xs opacity-80">
         Handed to you {f.handovers} of {f.max_handovers} times before it pauses · AI {f.ai_calls} of {f.ai_cap} calls for this order
       </p>
-      {i.can_resume && (i.window_open
-        ? <Button size="sm" className="mt-2" disabled={busy} onClick={onResume}><Play className="h-3.5 w-3.5 mr-1" />Resume bot</Button>
-        : <p className="text-xs mt-1">The customer has not written for 24 hours, so the bot cannot message them.</p>)}
+      <div className="mt-2 flex flex-wrap gap-2">
+        {i.can_resume && i.window_open && (
+          <Button size="sm" disabled={busy} onClick={onResume}><Play className="h-3.5 w-3.5 mr-1" />Resume bot</Button>
+        )}
+        {i.can_close_followup && <Button size="sm" variant="outline" disabled={busy} onClick={onClose}>Stop following up</Button>}
+      </div>
+      {i.can_resume && !i.window_open && <p className="text-xs mt-1">The customer has not written for 24 hours, so the bot cannot message them.</p>}
     </div>
   );
 }
@@ -292,14 +298,26 @@ function IntakeDetail({ id, onClose }: { id: string; onClose: () => void }) {
         <Button size="sm" variant="ghost" onClick={onClose} aria-label="Close"><X className="h-4 w-4" /></Button>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
-        {i.followup && i.followup.mode && <FollowupPanel i={i} tz={tz} busy={act.isPending} onResume={() => act.mutate(() => chatOrdersApi.resume(i.id))} />}
+        {i.followup && i.followup.mode && (
+          <FollowupPanel i={i} tz={tz} busy={act.isPending} onResume={() => act.mutate(() => chatOrdersApi.resume(i.id))}
+            onClose={() => { if (confirm('Stop following up this order? The bot no longer answers this customer about it; the order itself stays as it is.')) act.mutate(() => chatOrdersApi.closeFollowUp(i.id)); }} />
+        )}
 
         {i.status === 'handed_over' && (
           <div className="rounded-md bg-orange-50 px-3 py-2 text-orange-900">
             <p>Bot paused: {i.handover_reason === 'admin_replied' ? 'you replied from the WhatsApp app' : i.handover_text}.</p>
-            {i.window_open
-              ? <Button size="sm" className="mt-2" disabled={act.isPending} onClick={() => act.mutate(() => chatOrdersApi.resume(i.id))}><Play className="h-3.5 w-3.5 mr-1" />Resume bot</Button>
-              : <p className="text-xs mt-1">The customer has not written for 24 hours, so the bot cannot message them.</p>}
+            <div className="mt-2 flex flex-wrap gap-2">
+              {i.window_open && i.can_resume && (
+                <Button size="sm" disabled={act.isPending} onClick={() => act.mutate(() => chatOrdersApi.resume(i.id))}><Play className="h-3.5 w-3.5 mr-1" />Resume bot</Button>
+              )}
+              {i.can_cancel && (
+                <Button size="sm" variant="outline" disabled={act.isPending}
+                  onClick={() => { if (confirm('Close this chat order? The bot stops here; the customer is not messaged, and an order already made stays as it is.')) act.mutate(() => chatOrdersApi.cancel(i.id)); }}>
+                  Close chat order
+                </Button>
+              )}
+            </div>
+            {!i.window_open && <p className="text-xs mt-1">The customer has not written for 24 hours, so the bot cannot message them.</p>}
           </div>
         )}
 
@@ -431,7 +449,7 @@ function IntakeDetail({ id, onClose }: { id: string; onClose: () => void }) {
           <div><dt className="text-xs text-gray-500">AI</dt><dd>{i.ai.calls} calls · ${i.ai.cost_usd.toFixed(4)}<span className="block text-[11px] text-gray-400">{i.ai.input_tokens.toLocaleString()} in ({i.ai.cached_tokens.toLocaleString()} cached) · {i.ai.output_tokens.toLocaleString()} out</span></dd></div>
         </dl>
 
-        {!closed && i.status !== 'handed_over' && (
+        {i.can_cancel && i.status !== 'handed_over' && (
           <div className="flex justify-end">
             <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => { if (confirm('Cancel this chat order? The bot stops; the customer is not messaged.')) act.mutate(() => chatOrdersApi.cancel(i.id)); }}>
               Cancel chat order

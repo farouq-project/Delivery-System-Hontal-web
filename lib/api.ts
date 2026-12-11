@@ -62,6 +62,7 @@ export const chatOrdersApi = {
   markPaid:    (id: string) => api.post(`/whatsapp/intakes/${id}/mark-paid`),
   resume:      (id: string) => api.post(`/whatsapp/intakes/${id}/resume`),
   cancel:      (id: string) => api.post(`/whatsapp/intakes/${id}/cancel`),
+  closeFollowUp: (id: string) => api.post(`/whatsapp/intakes/${id}/close-followup`),
   proof:       (id: string) => api.get(`/whatsapp/intakes/${id}/proof`, { responseType: 'blob' }),
   media:       (messageId: number) => api.get(`/whatsapp/messages/${messageId}/media`, { responseType: 'blob' }),
 };

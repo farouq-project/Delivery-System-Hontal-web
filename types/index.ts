@@ -1073,7 +1073,7 @@ export interface WaIntake {
   admin_reason: 'price' | 'area' | null;
   handover_reason: string | null;
   handover_text: string | null;
-  started_by: 'button' | 'admin_command' | 'keyword' | 'order_change' | 'followup';
+  started_by: 'button' | 'admin_command' | 'keyword' | 'order_change' | 'followup' | 'catalogue';
   started_by_name: string | null;
   pending_question: string | null;
   customer: { id: number | null; name: string | null; is_new: boolean };
@@ -1105,6 +1105,10 @@ export interface WaIntake {
   followup: WaIntakeFollowup | null;
   /** The bot is paused here and can be resumed (with the admin, or paused / quiet after the order) */
   can_resume: boolean;
+  /** A chat order in progress or with the admin: "Close chat order" */
+  can_cancel: boolean;
+  /** After the order: "Stop following up" (the order itself is not touched) */
+  can_close_followup: boolean;
   ai: { calls: number; input_tokens: number; cached_tokens: number; output_tokens: number; cost_usd: number };
   last_customer_message_at: string | null;
   reminded_at: string | null;

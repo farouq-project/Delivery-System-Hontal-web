@@ -323,6 +323,7 @@ const ATTENTION_REASONS: Record<string, string> = {
   no_active_order:       'No order on the way for this number',
   several_active_orders: 'Several orders on the way',
   tracking_off:          'Public tracking is switched off',
+  bot_unknown:           'The chat-order bot could not answer',
 };
 
 function AutoReplyCard({ overview }: { overview: WaOverview }) {
@@ -552,10 +553,14 @@ function IntakeCard({ overview }: { overview: WaOverview }) {
 
               <div className="space-y-3">
                 <p className="text-sm font-medium">What the bot says</p>
+                <p className="text-xs text-gray-500">
+                  Questions about your products (“ada barang apa saja?”, “harga telur berapa?”, “galon ready?”) are answered from your
+                  catalogue: prices, and stock where inventory is on. Something the bot can’t answer gets no reply: it waits for you, and
+                  admins get a push reminder after 5 and after 30 minutes until someone replies or marks the chat handled.
+                </p>
                 {([
                   ['intake_greeting', 'First message', 'greeting', 'Asks what the customer wants to order. {shop} becomes your shop name.'],
                   ['intake_bot_reply', 'When asked “is this a bot?”', 'bot_reply', 'Honest: an automated system, and the admin is there. Asked again, the admin takes over.'],
-                  ['intake_cannot_answer', 'When the bot can’t answer', 'cannot_answer', 'Sent when the admin takes over: questions the bot can’t answer, more questions about the system.'],
                   ['intake_change_reply', 'Change to an order already made', 'change_reply', 'After the order (more items, another day or address, cancel): the bot never changes the order; you are alerted to confirm.'],
                 ] as const).map(([key, label, def, hint]) => (
                   <div key={key}>
