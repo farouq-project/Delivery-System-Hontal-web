@@ -11,6 +11,7 @@ import {
   CategoryBadge, ProductList, RefreshButton, StatusBadge, UsualDays, WeekdayBars, WhatsAppLink,
   daysBetween, followUpRank, formatDay, relativeDays, useCustomerHabits,
 } from '@/components/crm/habits';
+import { FollowUpToday } from '@/components/crm/FollowUpToday';
 
 const PAGE_SIZE = 50;
 
@@ -97,6 +98,8 @@ export default function CustomerHabitsPage() {
         </div>
         <RefreshButton generatedAt={data.generated_at} />
       </div>
+
+      <FollowUpToday generatedAt={data.generated_at} />
 
       {/* Follow-up status — click to filter */}
       <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">

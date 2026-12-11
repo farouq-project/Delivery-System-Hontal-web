@@ -907,6 +907,36 @@ export interface ReportRecommendation {
 export type HabitCategory = 'frequent' | 'weekly' | 'biweekly' | 'monthly' | 'occasional' | 'one_time' | 'new';
 export type HabitStatus = 'due' | 'overdue' | 'on_track' | 'scheduled' | 'one_time' | 'lapsed';
 
+/** A customer on the CRM's "Follow up today" list */
+export interface CrmFollowUpItem {
+  customer_id: number;
+  customer_name: string;
+  phone: string | null;
+  address: string | null;
+  status: 'overdue' | 'due';
+  /** Days after their expected purchase date (0 when due today) */
+  days_late: number;
+  next_expected_date: string | null;
+  last_purchase_date: string | null;
+  days_since_last: number | null;
+  avg_gap_days: number | null;
+  top_products: { name: string; count: number; share: number }[];
+  total_value: number;
+  /** An earlier follow-up (they still have not ordered since) */
+  last_followed_up: string | null;
+  /** Ticked "OK" today */
+  done: boolean;
+  done_at: string | null;
+  done_by: string | null;
+}
+
+export interface CrmFollowUpList {
+  date: string;
+  items: CrmFollowUpItem[];
+  total: number;
+  done: number;
+}
+
 export interface CustomerHabit {
   customer_id: number;
   customer_name: string;
