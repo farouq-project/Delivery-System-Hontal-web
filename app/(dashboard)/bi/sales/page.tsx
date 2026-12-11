@@ -11,6 +11,7 @@ import { fmtIdr, fmtNum, fmtPct } from '@/components/bi/format';
 import { TrendingUp, Package, Users, ShoppingBag, BarChart2 } from 'lucide-react';
 import type { WeeklyTrendRow, MonthlyTrendRow, CustomerTypeRow } from '@/types';
 import { cn } from '@/lib/utils';
+import { MonthlyRevenueChart } from '@/components/bi/MonthlyRevenueChart';
 
 type Period = 'weekly' | 'monthly';
 
@@ -77,7 +78,12 @@ export default function BiSalesPage() {
         </div>
       </div>
 
-      {/* Revenue trend chart (bar-style table) */}
+      {/* Progress: revenue per month (chart) */}
+      <section>
+        <MonthlyRevenueChart title={`Monthly ${label('revenue').toLowerCase()}`} />
+      </section>
+
+      {/* Revenue trend (table) */}
       <section>
         <SectionHeader
           title={period === 'weekly' ? 'Weekly Revenue Trend (8 weeks)' : 'Monthly Revenue Trend (6 months)'}

@@ -9,6 +9,7 @@ import { AttentionPanel } from '@/components/bi/AttentionPanel';
 import { SectionHeader }  from '@/components/bi/SectionHeader';
 import { PerformanceCard } from '@/components/bi/PerformanceCard';
 import { fmtIdr, fmtPct, fmtNum } from '@/components/bi/format';
+import { MonthlyRevenueChart } from '@/components/bi/MonthlyRevenueChart';
 import {
   TrendingUp, Package, Truck, Users, BarChart2,
   CheckCircle, Star, ShoppingBag, ChevronLeft, ChevronRight,
@@ -122,6 +123,11 @@ export default function BiOverviewPage() {
             href="/drivers"
           />
         </div>
+      </section>
+
+      {/* Progress: revenue per month */}
+      <section>
+        <MonthlyRevenueChart title={`Monthly ${label('revenue').toLowerCase()}`} />
       </section>
 
       {/* This Month */}

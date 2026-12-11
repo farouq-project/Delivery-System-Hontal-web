@@ -601,6 +601,8 @@ export const growthApi = {
   executive:  () => api.get('/bi/growth/executive'),
   sales:      (period?: 'weekly' | 'monthly') =>
     api.get('/bi/growth/sales', { params: period ? { period } : undefined }),
+  // Revenue per month for the progress chart (6 or 12 months)
+  revenueTrend:      (months: 6 | 12) => api.get('/bi/growth/revenue-trend', { params: { months } }),
   customers:         () => api.get('/bi/growth/customers'),
   operationsMetrics: () => api.get('/bi/growth/operations'),
   reports:           (period?: 'monthly' | 'quarterly' | 'yearly') =>
