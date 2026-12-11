@@ -489,6 +489,9 @@ export interface OperationalSettings {
   routing_mode: string;
   max_stops_per_driver: number;
   klotter_size: number;
+  /** The driver fuel estimate on the klotter page */
+  fuel_km_per_litre: number;
+  fuel_price_per_litre: number;
   max_delivery_radius_km: number | null;
   auto_dispatch: boolean;
   auto_geocode_enabled: boolean;

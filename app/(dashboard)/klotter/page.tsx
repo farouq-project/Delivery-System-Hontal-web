@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { STATUS_COLORS, formatCurrency, formatTime, formatDate, VIP_COLORS, localDateString } from '@/lib/utils';
 import { useAuthStore } from '@/store/auth';
 import Link from 'next/link';
-import { Layers, Clock } from 'lucide-react';
+import { Layers, Clock, Fuel, Timer } from 'lucide-react';
 
 type PaymentKey = 'cash' | 'transfer' | 'qris' | 'bayar_di_toko';
 
@@ -25,6 +25,10 @@ interface KlotterOrder {
   assigned_at: string | null;
   status: string;
   customer?: { vip_level?: string };
+  /** Delivered (or failed) at */
+  completed_at: string | null;
+  /** Minutes since the delivery before it in the klotter (the first one: since the klotter started) */
+  duration_minutes: number | null;
 }
 
 function paymentTotals(orders: KlotterOrder[]): Record<PaymentKey, number> {
@@ -41,14 +45,68 @@ function paymentTotals(orders: KlotterOrder[]): Record<PaymentKey, number> {
 interface KlotterGroup {
   klotter_number: number;
   dispatch_time: string | null;
+  /** The first order went "on the way" (else the dispatch time) */
+  started_at: string | null;
+  /** The last order was done (null while some are still on the way) */
+  finished_at: string | null;
+  /** From the start to the last delivery so far */
+  total_minutes: number | null;
+  /** By road: depot → the stops as they were done → back to the depot */
+  distance_km: number | null;
   orders: KlotterOrder[];
+}
+
+interface DriverDistance {
+  km: number | null;
+  /** road = along the streets; straight = the routing service was not available (lower than the real ride) */
+  source: 'road' | 'straight' | null;
+  located_stops: number;
+  litres: number | null;
+  fuel_cost: number | null;
+  km_per_order: number | null;
+  fuel_cost_per_order: number | null;
+  /** What the driver app recorded while it was open, as a cross-check */
+  gps: { km: number; coverage_pct: number; points: number } | null;
 }
 
 interface DriverKlotters {
   driver_id: number;
   driver_name: string;
   total_orders: number;
+  delivered: number;
   klotters: KlotterGroup[];
+  distance: DriverDistance;
+}
+
+const km = (n: number) => `${n.toLocaleString('id-ID', { maximumFractionDigits: 1 })} km`;
+
+function minutes(m: number | null): string {
+  if (m === null) return '–';
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+
+/** The driver's ride for the day and what it costs in fuel (estimates) */
+function DistanceLine({ d, fuel }: { d: DriverDistance; fuel: { km_per_litre: number; price_per_litre: number } | undefined }) {
+  if (d.km === null) {
+    return <p className="mt-1.5 text-xs text-gray-400">Distance: set the depot location in Settings to estimate it.</p>;
+  }
+  return (
+    <div className="mt-1.5 space-y-0.5 text-xs text-gray-600">
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+        <span className="inline-flex items-center gap-1 font-medium text-gray-800"><Fuel className="h-3.5 w-3.5" />≈ {km(d.km)} {d.source === 'road' ? 'by road' : 'straight-line'}</span>
+        {d.litres !== null && <span>≈ {d.litres.toLocaleString('id-ID', { maximumFractionDigits: 2 })} L fuel</span>}
+        {d.fuel_cost !== null && <span>≈ {formatCurrency(d.fuel_cost)}</span>}
+        {d.km_per_order !== null && <span>{km(d.km_per_order)} / order</span>}
+        {d.fuel_cost_per_order !== null && <span>≈ {formatCurrency(d.fuel_cost_per_order)} fuel / order</span>}
+      </p>
+      <p className="text-[11px] text-gray-400">
+        Depot → stops in the order they were done → back to the depot, per klotter
+        {fuel ? `; ${fuel.km_per_litre.toLocaleString('id-ID')} km/L at ${formatCurrency(fuel.price_per_litre)}/L (Settings)` : ''}.
+        {d.source === 'straight' && ' The road service was not available: straight lines are shorter than the real ride.'}
+        {d.gps && d.gps.points > 1 && ` GPS recorded ${km(d.gps.km)} while the driver app was open (about ${d.gps.coverage_pct}% of the time).`}
+      </p>
+    </div>
+  );
 }
 
 export default function KlotterPage() {
@@ -65,6 +123,7 @@ export default function KlotterPage() {
   const result = data?.data?.data;
   const drivers: DriverKlotters[] = result?.drivers ?? [];
   const klotterSize: number = result?.klotter_size ?? 7;
+  const fuel: { km_per_litre: number; price_per_litre: number } | undefined = result?.fuel;
 
 
   return (
@@ -95,8 +154,9 @@ export default function KlotterPage() {
               <div className="bg-gray-50 border-b px-4 py-3">
                 <div className="flex items-center justify-between">
                   <h2 className="font-semibold">{driver.driver_name}</h2>
-                  <span className="text-sm text-gray-500">{driver.total_orders} order(s) · {driver.klotters.length} klotter(s)</span>
+                  <span className="text-sm text-gray-500">{driver.delivered}/{driver.total_orders} delivered · {driver.klotters.length} klotter(s)</span>
                 </div>
+                <DistanceLine d={driver.distance} fuel={fuel} />
                 {(() => {
                   const allOrders = driver.klotters.flatMap((k) => k.orders);
                   const totals = paymentTotals(allOrders);
@@ -125,6 +185,17 @@ export default function KlotterPage() {
                         </div>
                         <span className="font-normal text-xs text-blue-600">{formatCurrency(klotter.orders.reduce((s, o) => s + o.order_value, 0))}</span>
                       </div>
+                      {klotter.started_at && (
+                        <div className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-blue-800">
+                          <span className="inline-flex items-center gap-1"><Timer className="h-3 w-3" />
+                            Start {formatDate(klotter.started_at, 'HH:mm')}{klotter.finished_at ? ` → done ${formatDate(klotter.finished_at, 'HH:mm')}` : ''}
+                          </span>
+                          {klotter.total_minutes !== null && (
+                            <span className="font-medium">{klotter.finished_at ? 'Total' : 'So far'} {minutes(klotter.total_minutes)}</span>
+                          )}
+                          {klotter.distance_km !== null && <span>≈ {km(klotter.distance_km)}</span>}
+                        </div>
+                      )}
                       {(() => {
                         const totals = paymentTotals(klotter.orders);
                         return (
@@ -153,9 +224,15 @@ export default function KlotterPage() {
                               )}
                             </div>
                             <p className="text-gray-400 truncate text-xs">{order.product_name} · {order.delivery_address}</p>
-                            {order.assigned_at && (
-                              <p className="text-blue-400 text-xs">Dispatch: {formatDate(order.assigned_at, 'HH:mm')}</p>
-                            )}
+                            <p className="text-xs">
+                              {order.assigned_at && <span className="text-blue-400">Dispatch {formatDate(order.assigned_at, 'HH:mm')}</span>}
+                              {order.completed_at && (
+                                <span className={order.status === 'failed' ? 'text-red-600' : 'text-green-700'}>
+                                  {order.assigned_at ? ' · ' : ''}{order.status === 'failed' ? 'Failed' : 'Delivered'} {formatDate(order.completed_at, 'HH:mm')}
+                                  {order.duration_minutes !== null && ` · ${minutes(order.duration_minutes)}`}
+                                </span>
+                              )}
+                            </p>
                           </div>
                           <div className="text-right ml-3 shrink-0">
                             <p className="font-medium">{formatCurrency(order.order_value)}</p>

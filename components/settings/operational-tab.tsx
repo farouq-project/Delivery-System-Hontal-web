@@ -21,6 +21,7 @@ export function OperationalTab() {
     depot_address: '', depot_latitude: '', depot_longitude: '',
     routing_algorithm: 'balanced', routing_mode: 'balanced',
     max_stops_per_driver: '20', klotter_size: '10', max_delivery_radius_km: '',
+    fuel_km_per_litre: '35', fuel_price_per_litre: '10000',
     auto_dispatch: false, auto_geocode_enabled: false,
     hide_driver_logout: false, order_edit_pin: '',
     batch_enforcement: true, two_opt_enabled: true, distance_matrix_cache_ttl: '',
@@ -38,6 +39,8 @@ export function OperationalTab() {
         routing_mode:              settings.routing_mode            ?? 'balanced',
         max_stops_per_driver:      String(settings.max_stops_per_driver ?? 20),
         klotter_size:              String(settings.klotter_size         ?? 10),
+        fuel_km_per_litre:         String(settings.fuel_km_per_litre    ?? 35),
+        fuel_price_per_litre:      String(settings.fuel_price_per_litre ?? 10000),
         max_delivery_radius_km:    settings.max_delivery_radius_km  != null ? String(settings.max_delivery_radius_km) : '',
         auto_dispatch:             settings.auto_dispatch           ?? false,
         auto_geocode_enabled:      settings.auto_geocode_enabled    ?? false,
@@ -70,6 +73,8 @@ export function OperationalTab() {
       routing_mode:              form.routing_mode,
       max_stops_per_driver:      Number(form.max_stops_per_driver),
       klotter_size:              Number(form.klotter_size),
+      fuel_km_per_litre:         Number(form.fuel_km_per_litre),
+      fuel_price_per_litre:      Number(form.fuel_price_per_litre),
       max_delivery_radius_km:    form.max_delivery_radius_km ? Number(form.max_delivery_radius_km) : null,
       auto_dispatch:             form.auto_dispatch,
       auto_geocode_enabled:      form.auto_geocode_enabled,
@@ -132,6 +137,17 @@ export function OperationalTab() {
               <Label htmlFor="klotter_size">Klotter Size</Label>
               <Input id="klotter_size" type="number" min="1" max="200" value={form.klotter_size}
                 onChange={e => setForm(f => ({ ...f, klotter_size: e.target.value }))} />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="fuel_km">Fuel use (km per litre)</Label>
+              <Input id="fuel_km" type="number" min="1" max="200" step="0.5" value={form.fuel_km_per_litre}
+                onChange={e => setForm(f => ({ ...f, fuel_km_per_litre: e.target.value }))} />
+              <p className="text-[11px] text-gray-400">For the fuel estimate on the Klotter page (a delivery motorbike: about 35).</p>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="fuel_price">Fuel price per litre (Rp)</Label>
+              <Input id="fuel_price" type="number" min="0" max="1000000" step="100" value={form.fuel_price_per_litre}
+                onChange={e => setForm(f => ({ ...f, fuel_price_per_litre: e.target.value }))} />
             </div>
             <div className="space-y-1">
               <Label htmlFor="radius">Max Delivery Radius (km)</Label>
