@@ -11,7 +11,8 @@ interface CashierState {
 export const useCashierStore = create<CashierState>()(
   persist(
     (set) => ({
-      cashierName: 'Mian',
+      // A neutral default, not a person's name; a merchant's own cashiers replace it on the orders page
+      cashierName: 'Kasir',
       setCashierName: (name) => set({ cashierName: name }),
     }),
     { name: 'hontal_cashier_store' },
