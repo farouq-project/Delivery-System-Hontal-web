@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   LayoutDashboard, Users, Truck, PackageOpen,
   Map, Route, LogOut, Menu, Layers, UserCog, X, ClipboardList, Settings,
-  BarChart2, Building2, ShoppingCart, Boxes, HeartHandshake, MessageSquareText, Receipt
+  BarChart2, Building2, ShoppingCart, Boxes, HeartHandshake, MessageSquareText, Receipt, Bot
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { cn } from '@/lib/utils';
@@ -53,6 +53,8 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
     ...(!isOps ? [{ href: '/drivers', label: t.nav.drivers, icon: Truck }] : []),
     { href: '/orders',     label: t.nav.orders,     icon: PackageOpen },
     ...(chatRole && features.chat_orders ? [{ href: '/chat-orders', label: t.nav.chat_orders, icon: MessageSquareText }] : []),
+    // The owner's chatbot texts: only where Hontal opened the page for this merchant
+    ...(user?.role === 'merchant_owner' && features.chatbot_replies ? [{ href: '/chatbot', label: t.nav.chatbot, icon: Bot }] : []),
     ...(posRole && features.inventory ? [{ href: '/inventory', label: t.nav.inventory, icon: Boxes }] : []),
     ...(!isOps ? [
       { href: '/dispatch', label: t.nav.dispatch,   icon: Route  },

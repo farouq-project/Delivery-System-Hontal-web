@@ -6,7 +6,7 @@ import { useState } from 'react';
 import {
   Building2, FileText, CreditCard, Activity, Shield, ClipboardList, LogOut,
   LayoutDashboard, BarChart2, Search, Settings2, FlaskConical, ContactRound,
-  Menu, ChevronLeft, X, Truck, Users, Receipt,
+  Menu, ChevronLeft, X, Truck, Users, Receipt, Bot,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/store/auth';
@@ -19,6 +19,7 @@ const platformNav = [
   { href: '/admin/plans',         label: 'Plans',           icon: CreditCard },
   { href: '/admin/subscriptions', label: 'Subscriptions',   icon: ClipboardList },
   { href: '/admin/billing',       label: 'Delivery Billing', icon: Receipt },
+  { href: '/admin/chatbot',       label: 'Chatbot Texts',   icon: Bot },
   { href: '/admin/health',        label: 'Merchant Health', icon: Activity },
   { href: '/admin/growth',        label: 'Platform Growth', icon: BarChart2 },
   { href: '/admin/logs',          label: 'Activity Feed',   icon: Shield },

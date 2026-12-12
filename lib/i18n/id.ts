@@ -10,6 +10,7 @@ const id = {
     live_map: 'Peta Langsung',
     reports: 'Laporan',
     chat_orders: 'Pesanan Chat',
+    chatbot: 'Balasan Chatbot',
     users: 'Pengguna',
     settings: 'Pengaturan',
     bi_overview: 'Ikhtisar Bisnis',

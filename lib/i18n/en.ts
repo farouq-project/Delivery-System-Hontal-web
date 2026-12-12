@@ -9,6 +9,7 @@ const en = {
     live_map: 'Live Map',
     reports: 'Reports',
     chat_orders: 'Chat orders',
+    chatbot: 'Chatbot replies',
     users: 'Users',
     settings: 'Settings',
     bi_overview: 'BI Overview',

@@ -482,10 +482,6 @@ function IntakeCard({ overview }: { overview: WaOverview }) {
     payment_gateway_enabled: i?.payment_gateway_enabled ?? false,
     payment_gateway_server_key: '',
     payment_gateway_client_key: i?.payment_gateway_client_key ?? '',
-    intake_greeting: i?.intake_greeting ?? '',
-    intake_bot_reply: i?.intake_bot_reply ?? '',
-    intake_cannot_answer: i?.intake_cannot_answer ?? '',
-    intake_change_reply: i?.intake_change_reply ?? '',
     intake_followup_ai_cap: i?.intake_followup_ai_cap ?? 10,
     intake_reply_delay_min: i?.intake_reply_delay_min ?? 90,
     intake_reply_delay_max: i?.intake_reply_delay_max ?? 150,
@@ -506,10 +502,6 @@ function IntakeCard({ overview }: { overview: WaOverview }) {
       payment_gateway: form.payment_gateway_enabled || i?.has_gateway_server_key || form.payment_gateway_server_key ? 'midtrans' : null,
       payment_gateway_server_key: form.payment_gateway_server_key,
       payment_gateway_client_key: form.payment_gateway_client_key,
-      intake_greeting: form.intake_greeting,
-      intake_bot_reply: form.intake_bot_reply,
-      intake_cannot_answer: form.intake_cannot_answer,
-      intake_change_reply: form.intake_change_reply,
       intake_followup_ai_cap: Number(form.intake_followup_ai_cap),
       intake_reply_delay_min: Number(form.intake_reply_delay_min),
       intake_reply_delay_max: Number(form.intake_reply_delay_max),
@@ -548,7 +540,7 @@ function IntakeCard({ overview }: { overview: WaOverview }) {
               )}
               <div className="rounded-md bg-gray-50 px-3 py-2 text-xs text-gray-600 space-y-1">
                 <p>In the WhatsApp Business app, put a command inside a normal sentence (the customer sees it):</p>
-                <p><code>#order</code> starts the bot · <code>#bot</code> resumes it · <code>#stop</code> cancels it (after an order: pauses it). Any other reply from the app pauses the bot for that chat; after an order, for 10 minutes.</p>
+                <p><code>#order</code> starts the bot · <code>#bot</code> resumes it · <code>#stop</code> cancels it (after an order: pauses it). Any other reply from the app answers what the customer wrote before it; the bot goes on with their next message.</p>
               </div>
 
               <div className="space-y-3">
@@ -558,21 +550,10 @@ function IntakeCard({ overview }: { overview: WaOverview }) {
                   catalogue: prices, and stock where inventory is on. Something the bot can’t answer gets no reply: it waits for you, and
                   admins get a push reminder after 5 and after 30 minutes until someone replies or marks the chat handled.
                 </p>
-                {([
-                  ['intake_greeting', 'First message', 'greeting', 'Asks what the customer wants to order. {shop} becomes your shop name.'],
-                  ['intake_bot_reply', 'When asked “is this a bot?”', 'bot_reply', 'Honest: an automated system, and the admin is there. Asked again, the admin takes over.'],
-                  ['intake_change_reply', 'Change to an order already made', 'change_reply', 'After the order (more items, another day or address, cancel): the bot never changes the order; you are alerted to confirm.'],
-                ] as const).map(([key, label, def, hint]) => (
-                  <div key={key}>
-                    <div className="flex items-center justify-between">
-                      <Label htmlFor={`wa-${key}`}>{label}</Label>
-                      <button type="button" className="text-xs text-blue-600 hover:underline" onClick={() => setForm({ ...form, [key]: '' })}>Use default</button>
-                    </div>
-                    <textarea id={`wa-${key}`} rows={2} maxLength={500} className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
-                      placeholder={i.default_texts[def]} value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} />
-                    <p className="text-[11px] text-gray-400">{hint} Empty = the default shown. “kak” becomes Bu/Pak when the customer asks.</p>
-                  </div>
-                ))}
+                <p className="rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-600">
+                  The bot&apos;s wording and your own questions (“jam buka?”, “bisa COD?”) are edited on the <b>Chatbot replies</b> page.
+                  Hontal opens that page for your shop on request, and approves each change before the bot uses it.
+                </p>
               </div>
 
               <div className="space-y-2">

@@ -1416,3 +1416,75 @@ export interface AdminBillingMerchant {
   agreements: MerchantAgreement[];
   invoices: BillingInvoice[];
 }
+
+// ─── Chatbot texts (owner page, approved by Hontal) ───
+
+export interface ChatbotPending {
+  action: 'save' | 'reset' | 'delete';
+  title: string | null;
+  phrases: string[] | null;
+  reply: string | null;
+  submitted_at: string | null;
+  submitted_by: string | null;
+}
+
+export interface ChatbotReview {
+  decision: 'approved' | 'rejected';
+  note: string | null;
+  at: string | null;
+  proposal: { title: string | null; phrases: string[] | null; reply: string | null } | null;
+}
+
+export interface ChatbotText {
+  key: string;
+  group: string;
+  label: string;
+  hint: string;
+  vars: Record<string, string>;
+  required: string[];
+  default: string;
+  current: string;
+  customised: boolean;
+  id: number | null;
+  pending: ChatbotPending | null;
+  review: ChatbotReview | null;
+}
+
+export interface ChatbotQuestion {
+  id: number;
+  title: string | null;
+  phrases: string[];
+  reply: string | null;
+  is_live: boolean;
+  pending: ChatbotPending | null;
+  review: ChatbotReview | null;
+}
+
+export interface ChatbotOverview {
+  texts: ChatbotText[];
+  questions: ChatbotQuestion[];
+  max_questions: number;
+  pending: number;
+}
+
+export interface ChatbotChange {
+  id: number;
+  merchant_id: number;
+  merchant: string | null;
+  kind: 'standard' | 'question';
+  action: 'save' | 'reset' | 'delete';
+  key: string | null;
+  label: string | null;
+  submitted_at: string | null;
+  submitted_by: string | null;
+  current: { title?: string | null; phrases?: string[] | null; reply: string | null } | null;
+  proposed: { title?: string | null; phrases?: string[] | null; reply: string | null } | null;
+}
+
+export interface AdminChatbotMerchant {
+  id: number;
+  name: string;
+  visible: boolean;
+  bot_on: boolean;
+  pending: number;
+}

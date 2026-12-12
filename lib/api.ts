@@ -696,3 +696,24 @@ export const posApi = {
   transaction:  (id: number) => api.get(`/pos/transactions/${id}`),
   create:       (data: Record<string, unknown>) => api.post('/pos/transactions', data),
 };
+
+// The owner's chatbot texts (the page Hontal shows per merchant; every change waits for Hontal)
+export const chatbotApi = {
+  overview:       () => api.get('/chatbot'),
+  saveText:       (key: string, text: string | null) => api.put(`/chatbot/texts/${key}`, { text }),
+  addQuestion:    (data: { title: string; phrases: string[]; reply: string }) => api.post('/chatbot/questions', data),
+  updateQuestion: (id: number, data: { title: string; phrases: string[]; reply: string }) => api.put(`/chatbot/questions/${id}`, data),
+  deleteQuestion: (id: number) => api.delete(`/chatbot/questions/${id}`),
+  cancel:         (id: number) => api.delete(`/chatbot/${id}/pending`),
+  test:           (text: string) => api.post('/chatbot/test', { text }),
+};
+
+// Hontal: which merchants see the chatbot page, and approving their changes (super admin)
+export const adminChatbotApi = {
+  merchants:  () => api.get('/admin/chatbot/merchants'),
+  merchant:   (id: number) => api.get(`/admin/chatbot/merchants/${id}`),
+  visibility: (id: number, visible: boolean, reason: string) => api.post(`/admin/chatbot/merchants/${id}/visibility`, { visible, reason }),
+  pending:    (merchantId?: number) => api.get('/admin/chatbot/pending', { params: merchantId ? { merchant_id: merchantId } : {} }),
+  approve:    (id: number) => api.post(`/admin/chatbot/${id}/approve`),
+  reject:     (id: number, note: string) => api.post(`/admin/chatbot/${id}/reject`, { note }),
+};
