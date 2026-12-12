@@ -20,6 +20,7 @@ api.interceptors.request.use((config) => {
     // Super admin merchant viewing mode: inject ?merchant_id on BI and merchant-settings reads
     const needsMerchantCtx =
       config.url?.startsWith('/bi/') ||
+      config.url?.startsWith('/billing/') ||
       config.url?.startsWith('/settings/platform/');
     if (needsMerchantCtx) {
       try {
@@ -602,6 +603,31 @@ export const biApi = {
 };
 
 // Growth Dashboard V1 (GD1)
+// Hontal Delivery billing — the merchant's own sales summary, agreement, commission and invoices
+export const billingApi = {
+  summary: (month: string) => api.get('/billing/summary', { params: { month } }),
+  account: (month: string) => api.get('/billing/account', { params: { month } }),
+  invoice: (id: number) => api.get(`/billing/invoices/${id}`),
+  reportPayment: (id: number, reference: string) => api.post(`/billing/invoices/${id}/payment`, { reference }),
+};
+
+// Hontal Delivery billing across merchants (super admin)
+export const adminBillingApi = {
+  overview: (month: string) => api.get('/admin/billing/overview', { params: { month } }),
+  merchant: (id: number, month: string) => api.get(`/admin/billing/merchants/${id}`, { params: { month } }),
+  createAgreement: (merchantId: number, data: Record<string, unknown>) => api.post(`/admin/billing/merchants/${merchantId}/agreements`, data),
+  updateAgreement: (id: number, data: Record<string, unknown>) => api.patch(`/admin/billing/agreements/${id}`, data),
+  activate: (id: number) => api.post(`/admin/billing/agreements/${id}/activate`),
+  end: (id: number, data: { last_day: string; reason?: string }) => api.post(`/admin/billing/agreements/${id}/end`, data),
+  preview: (id: number, month: string) => api.get(`/admin/billing/agreements/${id}/preview`, { params: { month } }),
+  issue: (id: number, month: string) => api.post(`/admin/billing/agreements/${id}/invoices`, { month }),
+  invoice: (id: number) => api.get(`/admin/billing/invoices/${id}`),
+  markPaid: (id: number, data: { paid_on: string; reference?: string }) => api.post(`/admin/billing/invoices/${id}/paid`, data),
+  void: (id: number, reason: string) => api.post(`/admin/billing/invoices/${id}/void`, { reason }),
+  settings: () => api.get('/admin/billing/settings'),
+  updateSettings: (paymentInstructions: string) => api.put('/admin/billing/settings', { payment_instructions: paymentInstructions }),
+};
+
 export const growthApi = {
   executive:  () => api.get('/bi/growth/executive'),
   sales:      (period?: 'weekly' | 'monthly') =>

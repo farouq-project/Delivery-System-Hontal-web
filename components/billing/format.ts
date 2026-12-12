@@ -1,0 +1,46 @@
+import type { AgreementModel, InvoiceStatus } from '@/types';
+
+export const rp = (n: number | null | undefined) => `Rp ${Math.round(n ?? 0).toLocaleString('id-ID')}`;
+
+export function currentMonth(): string {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }).slice(0, 7);
+}
+
+export function todayJakarta(): string {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+}
+
+export function shiftMonth(period: string, by: number): string {
+  const [y, m] = period.split('-').map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + by, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+export function monthLabel(period: string): string {
+  const [y, m] = period.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+}
+
+export function dayLabel(date: string | null | undefined): string {
+  if (!date) return '—';
+  return new Date(`${date.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
+export const MODEL_LABEL: Record<AgreementModel, string> = { revenue_share: 'Revenue sharing', subscription: 'Subscription' };
+
+export const INVOICE_CHIP: Record<InvoiceStatus | 'not_generated', { label: string; className: string }> = {
+  not_generated: { label: 'Not generated', className: 'bg-gray-100 text-gray-600' },
+  issued:        { label: 'Issued · unpaid', className: 'bg-amber-100 text-amber-800' },
+  paid:          { label: 'Paid · verified', className: 'bg-emerald-100 text-emerald-700' },
+  void:          { label: 'Void', className: 'bg-gray-100 text-gray-500 line-through' },
+};
+
+export const AGREEMENT_CHIP: Record<string, string> = {
+  draft: 'bg-gray-100 text-gray-600', active: 'bg-emerald-100 text-emerald-700', scheduled: 'bg-sky-100 text-sky-700',
+  expired: 'bg-amber-100 text-amber-800', ended: 'bg-gray-100 text-gray-600', terminated: 'bg-red-50 text-red-700',
+};
+
+export const REASON_LABEL: Record<string, string> = {
+  cancelled: 'Cancelled', not_completed: 'Not delivered (yet)', before_agreement: 'Recorded before the agreement started',
+  existing_customer: 'Customer existed before this agreement', no_customer: 'No customer on the order',
+};

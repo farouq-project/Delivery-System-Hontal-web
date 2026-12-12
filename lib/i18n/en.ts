@@ -20,6 +20,7 @@ const en = {
     bi_areas: 'Area Analytics',
     business_intelligence: 'Business Intelligence',
     crm: 'CRM',
+    billing: 'Sales & Billing',
     pos: 'POS / Cashier',
     inventory: 'Inventory',
     logout: 'Logout',

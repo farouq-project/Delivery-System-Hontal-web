@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   LayoutDashboard, Users, Truck, PackageOpen,
   Map, Route, LogOut, Menu, Layers, UserCog, X, ClipboardList, Settings,
-  BarChart2, Building2, ShoppingCart, Boxes, HeartHandshake, MessageSquareText
+  BarChart2, Building2, ShoppingCart, Boxes, HeartHandshake, MessageSquareText, Receipt
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { cn } from '@/lib/utils';
@@ -41,6 +41,7 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
   });
   const features = (featuresRes?.data?.data ?? {}) as Record<string, boolean>;
   const posRole  = ['merchant_owner', 'kasir', 'developer', 'super_admin'].includes(user?.role ?? '');
+  const billingRole = ['merchant_owner', 'dispatcher', 'merchant_ops', 'developer', 'super_admin'].includes(user?.role ?? '');
   const crmRole  = ['merchant_owner', 'merchant_ops', 'developer', 'super_admin'].includes(user?.role ?? '');
   const chatRole = ['merchant_owner', 'dispatcher', 'merchant_ops', 'developer', 'super_admin'].includes(user?.role ?? '');
 
@@ -59,6 +60,8 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
     ] : []),
     { href: '/live',       label: t.nav.live_map,   icon: Map },
     { href: '/reports',    label: t.nav.reports,    icon: ClipboardList },
+    // The merchant's own daily/monthly sales; agreement, commission and invoices inside are owner-only
+    ...(billingRole ? [{ href: '/billing', label: t.nav.billing, icon: Receipt }] : []),
     ...(isOps ? [{ href: '/depots', label: 'Depots', icon: Building2 }] : []),
   ];
 

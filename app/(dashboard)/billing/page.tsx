@@ -1,0 +1,136 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { Receipt } from 'lucide-react';
+import { billingApi, featuresApi } from '@/lib/api';
+import { useAuthStore } from '@/store/auth';
+import type { BillingAccount, MerchantAgreement, SalesSummary } from '@/types';
+import { MonthlyRevenueChart } from '@/components/bi/MonthlyRevenueChart';
+import { MonthPicker } from '@/components/billing/MonthPicker';
+import { SalesSummaryPanel } from '@/components/billing/SalesSummaryPanel';
+import { InvoiceList } from '@/components/billing/InvoiceList';
+import { AGREEMENT_CHIP, INVOICE_CHIP, MODEL_LABEL, REASON_LABEL, currentMonth, dayLabel, monthLabel, rp, todayJakarta } from '@/components/billing/format';
+
+const BILLING_ROLES = ['merchant_owner', 'developer', 'super_admin'];
+const CHART_ROLES = ['merchant_owner', 'developer', 'merchant_ops'];
+
+function AgreementFacts({ a }: { a: MerchantAgreement }) {
+  const rows: [string, string][] = [
+    ['Payment model', MODEL_LABEL[a.model]],
+    a.model === 'revenue_share' ? ['Commission', `${a.commission_rate}% of eligible orders`] : ['Monthly fee', rp(a.monthly_fee)],
+    ['Agreement period', `${dayLabel(a.starts_on)} – ${a.ends_on ? dayLabel(a.ends_on) : 'open-ended'}`],
+    ['Implementation fee', rp(a.implementation_fee)],
+    ['First 50%', a.implementation_deposit_paid_on ? `Paid ${dayLabel(a.implementation_deposit_paid_on)}` : 'Not recorded yet'],
+    ['Second 50%', a.implementation_final_paid_on ? `Paid ${dayLabel(a.implementation_final_paid_on)}` : 'Not recorded yet'],
+  ];
+  return (
+    <dl className="grid sm:grid-cols-2 gap-x-6 gap-y-2 text-sm">
+      {rows.map(([k, v]) => (
+        <div key={k} className="flex justify-between gap-3 border-b border-gray-100 py-1.5">
+          <dt className="text-gray-500">{k}</dt><dd className="text-right font-medium text-gray-900">{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export default function BillingPage() {
+  const role = useAuthStore((s) => s.user?.role ?? '');
+  const [month, setMonth] = useState(currentMonth());
+  const canBill = BILLING_ROLES.includes(role);
+
+  const sales = useQuery({
+    queryKey: ['billing-summary', month],
+    queryFn: async () => (await billingApi.summary(month)).data.data as SalesSummary,
+    placeholderData: keepPreviousData,
+  });
+  const account = useQuery({
+    queryKey: ['billing-account', month],
+    queryFn: async () => (await billingApi.account(month)).data.data as BillingAccount,
+    enabled: canBill,
+    placeholderData: keepPreviousData,
+  });
+  // The revenue chart reads Business Intelligence data: only where that feature is on (as in the sidebar)
+  const { data: featuresRes } = useQuery({ queryKey: ['features'], queryFn: featuresApi.list, staleTime: 5 * 60 * 1000 });
+  const biEnabled = !!(featuresRes?.data?.data as Record<string, boolean> | undefined)?.business_intelligence;
+  const current = account.data?.agreements.find((a) => a.status === 'active') ?? account.data?.agreements[0];
+
+  return (
+    <div className="flex flex-col gap-6 max-w-6xl p-4 sm:p-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">Sales &amp; Billing</h1>
+          <p className="text-sm text-gray-500">Your orders and sales by day and month{canBill ? ', your agreement with Hontal and your invoices' : ''}.</p>
+        </div>
+        <MonthPicker value={month} onChange={setMonth} />
+      </div>
+
+      {sales.isLoading ? <div className="h-28 animate-pulse rounded-xl bg-gray-100" />
+        : sales.data ? <SalesSummaryPanel sales={sales.data} today={month === currentMonth() ? todayJakarta() : undefined} />
+        : <p className="text-sm text-red-600">Could not load the sales summary.</p>}
+
+      {CHART_ROLES.includes(role) && biEnabled && <MonthlyRevenueChart />}
+
+      {canBill && (
+        <section className="flex flex-col gap-4" aria-labelledby="billing-heading">
+          <h2 id="billing-heading" className="flex items-center gap-2 text-lg font-semibold text-gray-900"><Receipt className="h-5 w-5 text-gray-500" aria-hidden /> Billing with Hontal</h2>
+          {account.isLoading ? <div className="h-24 animate-pulse rounded-xl bg-gray-100" />
+            : account.isError ? <p className="text-sm text-red-600">Could not load billing.</p>
+            : !account.data?.agreements.length ? (
+              <p className="rounded-xl border border-gray-200 bg-white p-4 text-sm text-gray-600">There is no billing agreement with Hontal for your business. Nothing is charged.</p>
+            ) : (
+              <>
+                {account.data.month.map(({ agreement: a, calculation: c, invoice }) => (
+                  <div key={a.id} className="rounded-xl border border-gray-200 bg-white p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="font-semibold text-gray-900">{monthLabel(month)} · {MODEL_LABEL[a.model]}</p>
+                      {invoice
+                        ? <Link href={`/invoice/${invoice.id}`} className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${INVOICE_CHIP[invoice.status].className}`}>{invoice.number} · {INVOICE_CHIP[invoice.status].label}</Link>
+                        : <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-medium text-sky-700">Estimate · not invoiced yet</span>}
+                    </div>
+                    {a.model === 'revenue_share' ? (
+                      <>
+                        <p className="mt-3 text-sm text-gray-600">
+                          {c.eligible_orders.toLocaleString('id-ID')} eligible orders · {rp(c.eligible_amount)} × {c.commission_rate}% =
+                          <span className="ml-1 text-xl font-bold text-gray-900">{rp(invoice ? invoice.amount_due : c.amount_due)}</span>
+                        </p>
+                        <p className="mt-1 text-xs text-gray-500">
+                          Counted: delivered orders from {dayLabel(c.period_start)} to {dayLabel(c.period_end)}
+                          {a.customer_scope === 'new_only' ? ', from customers that are new since this agreement started' : ''}.
+                          {Object.entries(c.excluded_by_reason).length > 0 && ' Not counted: ' + Object.entries(c.excluded_by_reason).map(([r, n]) => `${n} ${REASON_LABEL[r]?.toLowerCase() ?? r}`).join(', ') + '.'}
+                        </p>
+                      </>
+                    ) : (
+                      <p className="mt-3 text-sm text-gray-600">Monthly subscription, no sales commission: <span className="text-xl font-bold text-gray-900">{rp(invoice ? invoice.amount_due : c.amount_due)}</span></p>
+                    )}
+                    {!invoice && <p className="mt-2 text-xs text-gray-500">Hontal issues the invoice after the month ends; the figure above follows your orders until then.</p>}
+                  </div>
+                ))}
+                {current && (
+                  <div className="rounded-xl border border-gray-200 bg-white p-5">
+                    <div className="mb-3 flex items-center gap-2">
+                      <p className="font-semibold text-gray-900">Your agreement</p>
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${AGREEMENT_CHIP[current.effective_status] ?? ''}`}>{current.effective_status}</span>
+                    </div>
+                    <AgreementFacts a={current} />
+                    {current.model === 'revenue_share' && (
+                      <p className="mt-3 text-xs text-gray-500 leading-relaxed">
+                        Commission applies to delivered orders recorded and managed in Hontal during the agreement. Cancelled orders are not counted.
+                        A refund or return after delivery does not change the commission. No commission is charged outside the agreement period.
+                      </p>
+                    )}
+                  </div>
+                )}
+                <div>
+                  <p className="mb-2 text-sm font-semibold text-gray-900">Invoices</p>
+                  <InvoiceList invoices={account.data.invoices} />
+                </div>
+              </>
+            )}
+        </section>
+      )}
+    </div>
+  );
+}

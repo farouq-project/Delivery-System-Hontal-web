@@ -1273,3 +1273,128 @@ export interface AdminAlertRow {
   read_at: string | null;
   created_at: string;
 }
+
+// ─── Hontal Delivery billing (agreements, monthly invoices) ───────────────────
+export type AgreementModel = 'revenue_share' | 'subscription';
+export type AgreementStatus = 'draft' | 'active' | 'ended' | 'terminated';
+export type InvoiceStatus = 'issued' | 'paid' | 'void';
+
+export interface MerchantAgreement {
+  id: number;
+  merchant_id: number;
+  model: AgreementModel;
+  commission_rate: number | null;
+  monthly_fee: number | null;
+  implementation_fee: number;
+  starts_on: string;
+  ends_on: string | null;
+  status: AgreementStatus;
+  /** "expired" / "scheduled": active on paper but past its end / not started yet */
+  effective_status: AgreementStatus | 'expired' | 'scheduled';
+  /** new_only: a later revenue-share agreement, which excludes customers that existed when it started */
+  customer_scope: 'all' | 'new_only';
+  implementation_deposit_paid_on: string | null;
+  implementation_final_paid_on: string | null;
+  reference: string | null;
+  notes?: string | null;
+  activated_at: string | null;
+  existing_customers?: number;
+  events?: { action: string; changes: Record<string, unknown> | null; at: string; user: string | null }[];
+}
+
+export interface BillingCalculation {
+  period: string;
+  period_start: string | null;
+  period_end: string | null;
+  type: 'commission' | 'subscription';
+  commission_rate: number | null;
+  orders: number;
+  eligible_orders: number;
+  eligible_amount: number;
+  cancelled_orders: number;
+  excluded_orders: number;
+  excluded_by_reason: Record<string, number>;
+  amount_due: number;
+  lines?: BillingLine[];
+  issuable?: string | null;
+  reasons?: Record<string, string>;
+}
+
+export interface BillingLine {
+  order_id: number;
+  order_number: string | null;
+  delivery_date: string;
+  customer_id: number | null;
+  order_status: string;
+  amount: number;
+  included: boolean;
+  reason: string | null;
+}
+
+export interface BillingInvoice {
+  id: number;
+  number: string;
+  merchant_id: number;
+  agreement_id: number;
+  type: 'commission' | 'subscription';
+  period: string;
+  period_start: string;
+  period_end: string;
+  status: InvoiceStatus;
+  merchant_name: string;
+  commission_rate: number | null;
+  eligible_orders: number;
+  eligible_amount: number;
+  cancelled_orders: number;
+  excluded_orders: number;
+  amount_due: number;
+  payment_instructions: string | null;
+  issued_at: string;
+  client_reference: string | null;
+  client_reported_at: string | null;
+  paid_on: string | null;
+  paid_reference: string | null;
+  verified_at: string | null;
+  voided_at: string | null;
+  void_reason: string | null;
+  replaces_invoice_id: number | null;
+  lines?: BillingLine[];
+  events?: { action: string; at: string; user?: string | null; data?: Record<string, unknown> | null }[];
+  reasons?: Record<string, string>;
+}
+
+export interface SalesSummary {
+  period: string;
+  days: { date: string; orders: number; completed: number; cancelled: number; sales: number }[];
+  totals: { orders: number; completed: number; cancelled: number; sales: number };
+}
+
+export interface BillingAccount {
+  period: string;
+  agreements: MerchantAgreement[];
+  month: { agreement: MerchantAgreement; calculation: BillingCalculation; invoiced: boolean; invoice: BillingInvoice | null }[];
+  invoices: BillingInvoice[];
+}
+
+export interface AdminBillingRow {
+  merchant_id: number;
+  merchant_name: string;
+  merchant_type: string | null;
+  orders: number;
+  model: AgreementModel | null;
+  agreement_id: number | null;
+  eligible_amount: number | null;
+  amount_due: number | null;
+  invoice: { id: number; number: string; status: InvoiceStatus } | null;
+  /** Not invoiced yet: calculated from today's data */
+  estimate: boolean;
+}
+
+export interface AdminBillingMerchant {
+  merchant: { id: number; company_name: string; merchant_type: string | null; timezone: string | null };
+  period: string;
+  sales: SalesSummary;
+  month: { agreement_id: number; model: AgreementModel; calculation: BillingCalculation; invoice: BillingInvoice | null; issuable: string | null }[];
+  agreements: MerchantAgreement[];
+  invoices: BillingInvoice[];
+}

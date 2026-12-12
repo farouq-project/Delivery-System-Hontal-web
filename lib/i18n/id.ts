@@ -21,6 +21,7 @@ const id = {
     bi_areas: 'Analitik Area',
     business_intelligence: 'Intelijen Bisnis',
     crm: 'CRM Pelanggan',
+    billing: 'Penjualan & Tagihan',
     pos: 'Kasir / POS',
     inventory: 'Stok Barang',
     logout: 'Keluar',
