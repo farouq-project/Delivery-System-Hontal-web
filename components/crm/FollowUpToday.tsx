@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BellRing, CheckCheck, ChevronDown, ChevronUp } from 'lucide-react';
 import { crmApi } from '@/lib/api';
 import { cn, getErrorMessage } from '@/lib/utils';
@@ -10,6 +10,7 @@ import type { CrmFollowUpItem, CrmFollowUpList } from '@/types';
 import { StatusBadge, WhatsAppLink, formatDay, relativeDays } from './habits';
 
 const KEY = ['crm-follow-ups'];
+const MORE_STEP = 20;
 
 function lateness(i: CrmFollowUpItem): string {
   if (i.status === 'due') return i.days_late > 0 ? 'expected yesterday' : 'expected about today';
@@ -54,7 +55,8 @@ function Row({ item, busy, onToggle }: { item: CrmFollowUpItem; busy: boolean; o
 
 /**
  * "Follow up today" at the top of the CRM: customers expected to buy about now or later than
- * usual. Tick "OK" when someone has followed them up (or "Check all"); a ticked customer comes back
+ * usual, the day's most urgent up to a cap (the rest wait for the next days; "Show more" adds some).
+ * Tick "OK" when someone has followed them up (or "Check all"); a ticked customer comes back
  * only if they still have not ordered after half their usual gap (3–7 days).
  */
 export function FollowUpToday({ generatedAt }: { generatedAt?: string }) {
@@ -62,15 +64,17 @@ export function FollowUpToday({ generatedAt }: { generatedAt?: string }) {
   const [open, setOpen] = useState(true);
   const [showDone, setShowDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { data, isLoading, isError } = useQuery({
-    queryKey: [...KEY, generatedAt], // follows the habits' "Refresh"
-    queryFn: async () => (await crmApi.followUps()).data.data as CrmFollowUpList,
+  const [limit, setLimit] = useState<number | undefined>(undefined); // undefined: the server's daily cap
+  const key = [...KEY, generatedAt, limit ?? 'cap']; // follows the habits' "Refresh"
+  const { data, isLoading, isError, isFetching } = useQuery({
+    queryKey: key,
+    queryFn: async () => (await crmApi.followUps(limit)).data.data as CrmFollowUpList,
     staleTime: 60 * 1000,
+    placeholderData: keepPreviousData, // "Show more" keeps the list on screen while it loads
   });
-  const key = [...KEY, generatedAt];
 
   const mark = useMutation({
-    mutationFn: async ({ ids, done }: { ids: number[]; done: boolean }) => (await crmApi.markFollowUps(ids, done)).data.data as CrmFollowUpList,
+    mutationFn: async ({ ids, done }: { ids: number[]; done: boolean }) => (await crmApi.markFollowUps(ids, done, limit)).data.data as CrmFollowUpList,
     onMutate: async ({ ids, done }) => { // ticked at once; the server's answer follows
       setError(null);
       await qc.cancelQueries({ queryKey: key });
@@ -129,31 +133,45 @@ export function FollowUpToday({ generatedAt }: { generatedAt?: string }) {
       {error && <p className="px-4 pt-2 text-xs text-red-600">{error}</p>}
 
       {open && data.total > 0 && (
-        <div className="max-h-[28rem] overflow-y-auto">
-          {todo.length > 0 ? (
-            <ul className="divide-y divide-gray-100">
-              {todo.map((i) => (
-                <Row key={i.customer_id} item={i} busy={mark.isPending} onToggle={(d) => mark.mutate({ ids: [i.customer_id], done: d })} />
-              ))}
-            </ul>
-          ) : (
-            <p className="px-4 py-3 text-sm text-green-700">All followed up for today.</p>
-          )}
-          {done.length > 0 && (
-            <div className="border-t border-gray-100">
-              <button type="button" onClick={() => setShowDone((s) => !s)} className="w-full px-4 py-2 text-left text-xs font-medium text-gray-500 hover:bg-gray-50">
-                {showDone ? 'Hide' : 'Show'} done today ({done.length})
+        <>
+          <div className="max-h-[28rem] overflow-y-auto">
+            {todo.length > 0 ? (
+              <ul className="divide-y divide-gray-100">
+                {todo.map((i) => (
+                  <Row key={i.customer_id} item={i} busy={mark.isPending} onToggle={(d) => mark.mutate({ ids: [i.customer_id], done: d })} />
+                ))}
+              </ul>
+            ) : (
+              <p className="px-4 py-3 text-sm text-green-700">All followed up for today.</p>
+            )}
+            {done.length > 0 && (
+              <div className="border-t border-gray-100">
+                <button type="button" onClick={() => setShowDone((s) => !s)} className="w-full px-4 py-2 text-left text-xs font-medium text-gray-500 hover:bg-gray-50">
+                  {showDone ? 'Hide' : 'Show'} done today ({done.length})
+                </button>
+                {showDone && (
+                  <ul className="divide-y divide-gray-100">
+                    {done.map((i) => (
+                      <Row key={i.customer_id} item={i} busy={mark.isPending} onToggle={(d) => mark.mutate({ ids: [i.customer_id], done: d })} />
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
+          {data.waiting > 0 && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-b-xl border-t border-gray-100 bg-gray-50/60 px-4 py-2 text-xs text-gray-500">
+              <span className="flex-1">
+                These are today&apos;s {data.total} most urgent. {data.waiting} more due or overdue {data.waiting === 1 ? 'customer comes' : 'customers come'} up on the next days.
+              </span>
+              <button type="button" disabled={isFetching}
+                onClick={() => setLimit(data.items.length + MORE_STEP)}
+                className="rounded-md border border-gray-300 bg-white px-2.5 py-1 font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50">
+                {isFetching ? 'Loading…' : `Show ${Math.min(MORE_STEP, data.waiting)} more`}
               </button>
-              {showDone && (
-                <ul className="divide-y divide-gray-100">
-                  {done.map((i) => (
-                    <Row key={i.customer_id} item={i} busy={mark.isPending} onToggle={(d) => mark.mutate({ ids: [i.customer_id], done: d })} />
-                  ))}
-                </ul>
-              )}
             </div>
           )}
-        </div>
+        </>
       )}
     </section>
   );

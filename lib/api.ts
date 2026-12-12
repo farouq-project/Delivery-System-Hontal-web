@@ -582,9 +582,11 @@ export const pushApi = {
 export const crmApi = {
   customerHabits: (refresh = false) =>
     api.get('/crm/customer-habits', { params: refresh ? { refresh: 1 } : undefined }),
-  // "Follow up today": due and overdue customers; tick them "OK" (done) or untick
-  followUps: () => api.get('/crm/follow-ups'),
-  markFollowUps: (customerIds: number[], done: boolean) => api.post('/crm/follow-ups', { customer_ids: customerIds, done }),
+  // "Follow up today": the day's most urgent due and overdue customers (capped; `limit` shows more);
+  // tick them "OK" (done) or untick
+  followUps: (limit?: number) => api.get('/crm/follow-ups', { params: limit ? { limit } : undefined }),
+  markFollowUps: (customerIds: number[], done: boolean, limit?: number) =>
+    api.post('/crm/follow-ups', { customer_ids: customerIds, done, ...(limit ? { limit } : {}) }),
 };
 
 // Business Intelligence (Phase 4.1) — existing endpoints untouched

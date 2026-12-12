@@ -935,6 +935,12 @@ export interface CrmFollowUpList {
   items: CrmFollowUpItem[];
   total: number;
   done: number;
+  /** The day's cap: everyone ticked today, then the most urgent of the rest up to it */
+  limit: number | null;
+  /** Due or overdue today, ticked or not */
+  eligible: number;
+  /** Due or overdue but not on today's list: they come up on the next days */
+  waiting: number;
 }
 
 export interface CustomerHabit {
