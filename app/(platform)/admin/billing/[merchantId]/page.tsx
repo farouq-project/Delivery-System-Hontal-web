@@ -80,7 +80,7 @@ function BaselinePanel({ a, onChanged }: { a: MerchantAgreement; onChanged: () =
     onError: (e) => setError(getErrorMessage(e) ?? 'Could not save.'),
   });
   const steps: [string, string | null][] = [
-    ['Agreement active (signed)', a.activated_at ? dayLabel(a.activated_at.slice(0, 10)) : null],
+    ['Contract start (signed, active)', a.activated_at ? dayLabel(a.starts_on) : null],
     ['Onboarding started', a.onboarding_started_on ? dayLabel(a.onboarding_started_on) : null],
     ['Baseline review started', a.baseline_created_at ? dayLabel(a.baseline_created_at.slice(0, 10)) : null],
     ['Baseline locked', a.baseline_locked_at ? dayLabel(a.baseline_locked_at.slice(0, 10)) : null],
