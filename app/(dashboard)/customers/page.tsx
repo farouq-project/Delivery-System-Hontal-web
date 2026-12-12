@@ -94,6 +94,8 @@ export default function CustomersPage() {
     retry: false,
   });
   const domainEnabled: boolean = featuresRes?.data?.data?.customer_domain ?? false;
+  // Hidden by default: Hontal turns the import on for a merchant during onboarding (customer baseline)
+  const importEnabled: boolean = featuresRes?.data?.data?.customer_import ?? false;
 
   const { data: clustersData } = useQuery({
     queryKey: ['clusters'],
@@ -232,7 +234,7 @@ export default function CustomersPage() {
                 : <><Map className="h-4 w-4" /> Map View</>}
             </Button>
           )}
-          <Button variant="outline" onClick={() => setShowImport(true)}><Upload className="h-4 w-4" /> Import</Button>
+          {importEnabled && <Button variant="outline" onClick={() => setShowImport(true)}><Upload className="h-4 w-4" /> Import</Button>}
           <Button onClick={handleNew}><Plus className="h-4 w-4" /> Add Customer</Button>
         </div>
       </div>

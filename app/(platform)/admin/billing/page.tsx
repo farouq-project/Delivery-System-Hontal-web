@@ -9,34 +9,40 @@ import type { AdminBillingRow } from '@/types';
 import { MonthPicker } from '@/components/billing/MonthPicker';
 import { INVOICE_CHIP, MODEL_LABEL, currentMonth, rp } from '@/components/billing/format';
 
-function InstructionsEditor({ saved, fallback }: { saved: string; fallback: string }) {
+type BankDetails = { bank_name: string; bank_account_holder: string; bank_account_number: string; payment_note: string };
+
+function BankDetailsEditor({ saved, preview }: { saved: BankDetails; preview: string }) {
   const qc = useQueryClient();
-  const [text, setText] = useState(saved);
+  const [f, setF] = useState<BankDetails>(saved);
   const [msg, setMsg] = useState<string | null>(null);
+  const set = (k: keyof BankDetails) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const save = useMutation({
-    mutationFn: () => adminBillingApi.updateSettings(text),
-    onSuccess: () => { setMsg('Saved. New invoices use these instructions; issued invoices keep theirs.'); qc.invalidateQueries({ queryKey: ['admin-billing-settings'] }); },
+    mutationFn: () => adminBillingApi.updateSettings(f),
+    onSuccess: () => { setMsg('Saved. New invoices show these details; issued invoices keep theirs.'); qc.invalidateQueries({ queryKey: ['admin-billing-settings'] }); },
     onError: (e) => setMsg(getErrorMessage(e) ?? 'Could not save.'),
   });
+  const field = 'mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm';
   return (
-    <>
-      <p className="mt-2 text-xs text-gray-500">Enter Hontal&apos;s verified bank details. While empty, invoices say: “{fallback}”.</p>
-      <textarea className="mt-2 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" rows={4} value={text} onChange={(e) => setText(e.target.value)}
-        placeholder={'Bank …, account …\nin the name of …'} />
-      <div className="mt-2 flex items-center gap-3">
+    <div className="mt-3 grid gap-3 sm:grid-cols-3">
+      <label className="text-xs font-medium text-gray-600">Bank<input className={field} value={f.bank_name} onChange={set('bank_name')} /></label>
+      <label className="text-xs font-medium text-gray-600">Account holder<input className={field} value={f.bank_account_holder} onChange={set('bank_account_holder')} /></label>
+      <label className="text-xs font-medium text-gray-600">Account number<input className={field} value={f.bank_account_number} onChange={set('bank_account_number')} inputMode="numeric" /></label>
+      <label className="sm:col-span-3 text-xs font-medium text-gray-600">Extra note (optional)<textarea className={field} rows={2} value={f.payment_note} onChange={set('payment_note')} /></label>
+      <div className="sm:col-span-3 rounded-lg bg-gray-50 p-3 text-xs text-gray-600 whitespace-pre-line"><span className="font-medium text-gray-800">On invoices now: </span>{preview}</div>
+      <div className="sm:col-span-3 flex items-center gap-3">
         <button type="button" onClick={() => save.mutate()} disabled={save.isPending} className="rounded-lg bg-gray-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50">Save</button>
         {msg && <span className="text-xs text-gray-600">{msg}</span>}
       </div>
-    </>
+    </div>
   );
 }
 
 function PaymentInstructions() {
-  const { data } = useQuery({ queryKey: ['admin-billing-settings'], queryFn: async () => (await adminBillingApi.settings()).data.data as { payment_instructions: string; fallback: string } });
+  const { data } = useQuery({ queryKey: ['admin-billing-settings'], queryFn: async () => (await adminBillingApi.settings()).data.data as BankDetails & { preview: string } });
   return (
-    <details className="rounded-xl border border-gray-200 bg-white p-4">
-      <summary className="cursor-pointer text-sm font-semibold text-gray-900">Payment instructions on invoices</summary>
-      {data && <InstructionsEditor key={data.payment_instructions} saved={data.payment_instructions} fallback={data.fallback} />}
+    <details className="rounded-xl border border-gray-200 bg-white p-4" open={!!data && !data.bank_account_number}>
+      <summary className="cursor-pointer text-sm font-semibold text-gray-900">Payment details on invoices{data?.bank_name ? ` · ${data.bank_name} ${data.bank_account_number}` : ''}</summary>
+      {data && <BankDetailsEditor key={JSON.stringify([data.bank_name, data.bank_account_holder, data.bank_account_number, data.payment_note])} saved={data} preview={data.preview} />}
     </details>
   );
 }

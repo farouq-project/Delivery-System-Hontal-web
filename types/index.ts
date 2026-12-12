@@ -1291,14 +1291,19 @@ export interface MerchantAgreement {
   status: AgreementStatus;
   /** "expired" / "scheduled": active on paper but past its end / not started yet */
   effective_status: AgreementStatus | 'expired' | 'scheduled';
-  /** new_only: a later revenue-share agreement, which excludes customers that existed when it started */
-  customer_scope: 'all' | 'new_only';
+  /** Onboarding (revenue share): customers in the baseline locked before customer acquisition never count */
+  onboarding_started_on: string | null;
+  baseline_created_at: string | null;
+  baseline_locked_at: string | null;
+  acquisition_launched_on: string | null;
+  /** A renewal without a gap keeps that agreement's baseline */
+  baseline_inherited_from: number | null;
   implementation_deposit_paid_on: string | null;
   implementation_final_paid_on: string | null;
   reference: string | null;
   notes?: string | null;
   activated_at: string | null;
-  existing_customers?: number;
+  baseline_customers?: number;
   events?: { action: string; changes: Record<string, unknown> | null; at: string; user: string | null }[];
 }
 
@@ -1308,6 +1313,10 @@ export interface BillingCalculation {
   period_end: string | null;
   type: 'commission' | 'subscription';
   commission_rate: number | null;
+  /** Revenue share: nothing counts until the customer baseline is locked */
+  baseline_locked: boolean | null;
+  /** Subscription: the fee prorated by the agreement's days in the month */
+  proration: { days: number; month_days: number } | null;
   orders: number;
   eligible_orders: number;
   eligible_amount: number;
@@ -1326,7 +1335,12 @@ export interface BillingLine {
   delivery_date: string;
   customer_id: number | null;
   order_status: string;
+  product_subtotal: number;
+  discount: number;
+  delivery_fee: number;
+  /** Commissionable amount: net products after discount, without the delivery fee */
   amount: number;
+  basis: 'pos' | 'chat' | 'order_value' | null;
   included: boolean;
   reason: string | null;
 }
@@ -1348,6 +1362,9 @@ export interface BillingInvoice {
   cancelled_orders: number;
   excluded_orders: number;
   amount_due: number;
+  bank_name: string | null;
+  bank_account_holder: string | null;
+  bank_account_number: string | null;
   payment_instructions: string | null;
   issued_at: string;
   client_reference: string | null;
@@ -1393,6 +1410,7 @@ export interface AdminBillingRow {
 export interface AdminBillingMerchant {
   merchant: { id: number; company_name: string; merchant_type: string | null; timezone: string | null };
   period: string;
+  customer_import: { enabled: boolean; baseline_locked: boolean; events: { old_value: string; new_value: string; reason: string | null; created_at: string; user: string | null }[] };
   sales: SalesSummary;
   month: { agreement_id: number; model: AgreementModel; calculation: BillingCalculation; invoice: BillingInvoice | null; issuable: string | null }[];
   agreements: MerchantAgreement[];

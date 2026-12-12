@@ -93,7 +93,7 @@ export default function InvoicePage() {
             {inv.type === 'commission' ? (
               <>
                 <Row label="Eligible orders (delivered)" value={inv.eligible_orders.toLocaleString('id-ID')} />
-                <Row label="Eligible order amount" value={rp(inv.eligible_amount)} />
+                <Row label="Net product sales (after discount, without delivery fees)" value={rp(inv.eligible_amount)} />
                 <Row label="Commission rate" value={`${inv.commission_rate}%`} />
                 <Row label="Commission due" value={rp(inv.amount_due)} strong />
               </>
@@ -108,15 +108,24 @@ export default function InvoicePage() {
 
         <div className="mt-6 rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm print:bg-white">
           <p className="font-semibold text-gray-900">Payment</p>
-          <p className="mt-1 whitespace-pre-line text-gray-700">{inv.payment_instructions}</p>
+          {inv.bank_name && inv.bank_account_number && (
+            <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+              <dt className="text-gray-500">Bank</dt><dd className="font-medium text-gray-900">{inv.bank_name}</dd>
+              <dt className="text-gray-500">Account holder</dt><dd className="font-medium text-gray-900">{inv.bank_account_holder}</dd>
+              <dt className="text-gray-500">Account number</dt><dd className="font-mono text-base font-semibold tracking-wide text-gray-900">{inv.bank_account_number}</dd>
+              <dt className="text-gray-500">Amount</dt><dd className="font-semibold text-gray-900">{rp(inv.amount_due)} · reference {inv.number}</dd>
+            </dl>
+          )}
+          <p className="mt-2 whitespace-pre-line text-gray-700">{inv.payment_instructions}</p>
           {inv.status === 'paid' && <p className="mt-2 text-emerald-700">Paid on {dayLabel(inv.paid_on)}{inv.paid_reference ? ` · ${inv.paid_reference}` : ''} · verified by Hontal</p>}
           {inv.status === 'void' && <p className="mt-2 text-red-700">Void{inv.void_reason ? `: ${inv.void_reason}` : ''}. This invoice is not payable.</p>}
         </div>
 
         {inv.type === 'commission' && (
           <p className="mt-4 text-xs leading-relaxed text-gray-500">
-            Commission = {inv.commission_rate}% × the value of delivered orders recorded in Hontal during the agreement. Cancelled orders are not counted.
-            A refund or return after delivery does not reduce the commission. Figures are as recorded when this invoice was issued.
+            Commission = {inv.commission_rate}% × net product sales (after discount, without delivery fees) of orders delivered during the agreement, from
+            customers first recorded in Hontal after the customer baseline was locked. Orders cancelled before delivery are not counted; a refund or return after
+            delivery does not reduce the commission. Figures are as recorded when this invoice was issued.
           </p>
         )}
 
@@ -126,7 +135,7 @@ export default function InvoicePage() {
             {excluded.length > 0 && <p className="mt-1 text-xs text-gray-500">Not included: {excluded.map(([r, n]) => `${n} ${(REASON_LABEL[r] ?? r).toLowerCase()}`).join(' · ')}.</p>}
             <div className="mt-3 overflow-x-auto">
               <table className="w-full text-xs">
-                <thead className="text-left text-gray-500"><tr className="border-b border-gray-200"><th className="py-1.5 pr-3 font-medium">Delivery date</th><th className="py-1.5 pr-3 font-medium">Order</th><th className="py-1.5 text-right font-medium">Amount</th></tr></thead>
+                <thead className="text-left text-gray-500"><tr className="border-b border-gray-200"><th className="py-1.5 pr-3 font-medium">Delivered</th><th className="py-1.5 pr-3 font-medium">Order</th><th className="py-1.5 text-right font-medium">Net products</th></tr></thead>
                 <tbody>
                   {included.map((l) => (
                     <tr key={l.order_id} className="border-b border-gray-100"><td className="py-1 pr-3 whitespace-nowrap">{dayLabel(l.delivery_date)}</td><td className="py-1 pr-3">{l.order_number ?? `#${l.order_id}`}</td><td className="py-1 text-right tabular-nums">{rp(l.amount)}</td></tr>

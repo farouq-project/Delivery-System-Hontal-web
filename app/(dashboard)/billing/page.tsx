@@ -24,6 +24,11 @@ function AgreementFacts({ a }: { a: MerchantAgreement }) {
     ['Implementation fee', rp(a.implementation_fee)],
     ['First 50%', a.implementation_deposit_paid_on ? `Paid ${dayLabel(a.implementation_deposit_paid_on)}` : 'Not recorded yet'],
     ['Second 50%', a.implementation_final_paid_on ? `Paid ${dayLabel(a.implementation_final_paid_on)}` : 'Not recorded yet'],
+    ...(a.model === 'revenue_share' ? [
+      ['Onboarding started', a.onboarding_started_on ? dayLabel(a.onboarding_started_on) : '—'],
+      ['Customer baseline', a.baseline_locked_at ? `Locked ${dayLabel(a.baseline_locked_at.slice(0, 10))}` : 'Not locked yet'],
+      ['Customer acquisition (WA Ads) launch', a.acquisition_launched_on ? dayLabel(a.acquisition_launched_on) : '—'],
+    ] as [string, string][] : []),
   ];
   return (
     <dl className="grid sm:grid-cols-2 gap-x-6 gap-y-2 text-sm">
@@ -97,13 +102,15 @@ export default function BillingPage() {
                           <span className="ml-1 text-xl font-bold text-gray-900">{rp(invoice ? invoice.amount_due : c.amount_due)}</span>
                         </p>
                         <p className="mt-1 text-xs text-gray-500">
-                          Counted: delivered orders from {dayLabel(c.period_start)} to {dayLabel(c.period_end)}
-                          {a.customer_scope === 'new_only' ? ', from customers that are new since this agreement started' : ''}.
+                          {c.baseline_locked
+                            ? `Counted: orders delivered from ${dayLabel(c.period_start)} to ${dayLabel(c.period_end)}, from customers first recorded after your customer baseline was locked; net products after discount, without delivery fees.`
+                            : 'Your customer baseline is not locked yet: commission starts once Hontal locks it at the end of onboarding.'}
                           {Object.entries(c.excluded_by_reason).length > 0 && ' Not counted: ' + Object.entries(c.excluded_by_reason).map(([r, n]) => `${n} ${REASON_LABEL[r]?.toLowerCase() ?? r}`).join(', ') + '.'}
                         </p>
                       </>
                     ) : (
-                      <p className="mt-3 text-sm text-gray-600">Monthly subscription, no sales commission: <span className="text-xl font-bold text-gray-900">{rp(invoice ? invoice.amount_due : c.amount_due)}</span></p>
+                      <p className="mt-3 text-sm text-gray-600">Monthly subscription, no sales commission: <span className="text-xl font-bold text-gray-900">{rp(invoice ? invoice.amount_due : c.amount_due)}</span>
+                        {c.proration && c.proration.days < c.proration.month_days && <span className="ml-1 text-xs text-gray-500">({c.proration.days} of {c.proration.month_days} days)</span>}</p>
                     )}
                     {!invoice && <p className="mt-2 text-xs text-gray-500">Hontal issues the invoice after the month ends; the figure above follows your orders until then.</p>}
                   </div>
@@ -117,8 +124,9 @@ export default function BillingPage() {
                     <AgreementFacts a={current} />
                     {current.model === 'revenue_share' && (
                       <p className="mt-3 text-xs text-gray-500 leading-relaxed">
-                        Commission applies to delivered orders recorded and managed in Hontal during the agreement. Cancelled orders are not counted.
-                        A refund or return after delivery does not change the commission. No commission is charged outside the agreement period.
+                        Commission is 5% of net product sales (after discount, without delivery fees) of orders delivered during the agreement, from
+                        customers first recorded in Hontal after your customer baseline was locked, whatever the channel. Orders cancelled before delivery
+                        are not counted; a refund or return after delivery does not change the commission. No commission outside the agreement period.
                       </p>
                     )}
                   </div>

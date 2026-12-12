@@ -41,6 +41,9 @@ export const AGREEMENT_CHIP: Record<string, string> = {
 };
 
 export const REASON_LABEL: Record<string, string> = {
-  cancelled: 'Cancelled', not_completed: 'Not delivered (yet)', before_agreement: 'Recorded before the agreement started',
-  existing_customer: 'Customer existed before this agreement', no_customer: 'No customer on the order',
+  cancelled: 'Cancelled before delivery', before_agreement: 'Recorded before the agreement started',
+  baseline_not_locked: 'Customer baseline not locked yet', existing_customer: 'Customer is in the baseline',
+  no_customer: 'No customer or phone on the order', no_amount: 'No commissionable amount',
 };
+
+export const BASIS_LABEL: Record<string, string> = { pos: 'POS (subtotal − discount)', chat: 'WhatsApp order lines', order_value: 'Order value' };

@@ -625,7 +625,12 @@ export const adminBillingApi = {
   markPaid: (id: number, data: { paid_on: string; reference?: string }) => api.post(`/admin/billing/invoices/${id}/paid`, data),
   void: (id: number, reason: string) => api.post(`/admin/billing/invoices/${id}/void`, { reason }),
   settings: () => api.get('/admin/billing/settings'),
-  updateSettings: (paymentInstructions: string) => api.put('/admin/billing/settings', { payment_instructions: paymentInstructions }),
+  updateSettings: (data: { bank_name: string; bank_account_holder: string; bank_account_number: string; payment_note: string }) => api.put('/admin/billing/settings', data),
+  baseline: (agreementId: number) => api.get(`/admin/billing/agreements/${agreementId}/baseline`),
+  startBaseline: (agreementId: number) => api.post(`/admin/billing/agreements/${agreementId}/baseline/start`),
+  lockBaseline: (agreementId: number, acquisitionLaunchedOn: string) => api.post(`/admin/billing/agreements/${agreementId}/baseline/lock`, { acquisition_launched_on: acquisitionLaunchedOn, confirm: true }),
+  correctBaseline: (agreementId: number, data: { action: 'add' | 'remove'; customer_ids: number[]; reason: string }) => api.post(`/admin/billing/agreements/${agreementId}/baseline/correct`, data),
+  customerImport: (merchantId: number, enabled: boolean, reason: string) => api.post(`/admin/billing/merchants/${merchantId}/customer-import`, { enabled, reason }),
 };
 
 export const growthApi = {
