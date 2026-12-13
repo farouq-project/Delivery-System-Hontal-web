@@ -24,7 +24,7 @@ function Version({ title, v }: { title: string; v: ChatbotChange['current'] }) {
   );
 }
 
-function ChangeCard({ c }: { c: ChatbotChange }) {
+function ChangeCard({ c, selected, onSelect }: { c: ChatbotChange; selected: boolean; onSelect: (on: boolean) => void }) {
   const qc = useQueryClient();
   const [note, setNote] = useState('');
   const [rejecting, setRejecting] = useState(false);
@@ -35,10 +35,13 @@ function ChangeCard({ c }: { c: ChatbotChange }) {
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-gray-200 bg-white p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
+        <label className="flex cursor-pointer items-start gap-3">
+          <input type="checkbox" className="mt-1 h-4 w-4" checked={selected} onChange={(e) => onSelect(e.target.checked)} aria-label="Select this change" />
+          <div>
           <p className="font-semibold text-gray-900">{c.merchant} · {c.kind === 'standard' ? `Text: ${c.label}` : `Question: ${c.label ?? ''}`}</p>
           <p className="text-xs text-gray-500">{ACTION[c.action]} · by {c.submitted_by ?? '—'} · {c.submitted_at ? new Date(c.submitted_at).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }) : ''}</p>
-        </div>
+          </div>
+        </label>
       </div>
       <div className="flex flex-col gap-3 md:flex-row">
         <Version title="Now" v={c.current} />
@@ -95,8 +98,19 @@ function MerchantRow({ m }: { m: AdminChatbotMerchant }) {
 }
 
 export default function AdminChatbotPage() {
+  const qc = useQueryClient();
   const [onlyBot, setOnlyBot] = useState(true);
+  const [picked, setPicked] = useState<number[]>([]);
+  const [bulkError, setBulkError] = useState<string | null>(null);
   const pending = useQuery({ queryKey: ['admin-chatbot-pending'], queryFn: async () => (await adminChatbotApi.pending()).data.data as ChatbotChange[] });
+  const waiting = pending.data ?? [];
+  const chosen = picked.filter((id) => waiting.some((c) => c.id === id)); // only changes still waiting
+  const allPicked = waiting.length > 0 && chosen.length === waiting.length;
+  const approveMany = useMutation({
+    mutationFn: async () => (await adminChatbotApi.approveMany(chosen)).data.data as ChatbotChange[],
+    onSuccess: (data) => { setPicked([]); setBulkError(null); qc.setQueryData(['admin-chatbot-pending'], data); qc.invalidateQueries({ queryKey: ['admin-chatbot-merchants'] }); },
+    onError: (e) => setBulkError(getErrorMessage(e)),
+  });
   const merchants = useQuery({ queryKey: ['admin-chatbot-merchants'], queryFn: async () => (await adminChatbotApi.merchants()).data.data as AdminChatbotMerchant[] });
   const rows = (merchants.data ?? []).filter((m) => !onlyBot || m.bot_on || m.visible || m.pending > 0);
 
@@ -112,9 +126,27 @@ export default function AdminChatbotPage() {
 
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold text-gray-900">Waiting for approval {pending.data?.length ? `(${pending.data.length})` : ''}</h2>
+        {waiting.length > 0 && (
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm">
+            <label className="flex cursor-pointer items-center gap-2">
+              <input type="checkbox" className="h-4 w-4" checked={allPicked} onChange={(e) => setPicked(e.target.checked ? waiting.map((c) => c.id) : [])} />
+              Select all
+            </label>
+            <span className="text-gray-500">{chosen.length} selected</span>
+            <button type="button" disabled={!chosen.length || approveMany.isPending}
+              onClick={() => { if (window.confirm(`Approve ${chosen.length} change${chosen.length === 1 ? '' : 's'}? The chatbot uses them at once.`)) approveMany.mutate(); }}
+              className="ml-auto inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50">
+              <Check className="h-4 w-4" /> Approve selected{chosen.length ? ` (${chosen.length})` : ''}
+            </button>
+            {bulkError && <p className="w-full text-sm text-red-600">{bulkError}</p>}
+          </div>
+        )}
         {pending.isLoading && <div className="h-24 animate-pulse rounded-xl bg-gray-100" />}
         {pending.data && !pending.data.length && <p className="rounded-xl border border-gray-200 bg-white p-4 text-sm text-gray-600">Nothing waiting.</p>}
-        {pending.data?.map((c) => <ChangeCard key={c.id} c={c} />)}
+        {waiting.map((c) => (
+          <ChangeCard key={c.id} c={c} selected={chosen.includes(c.id)}
+            onSelect={(on) => setPicked((p) => on ? [...p.filter((id) => id !== c.id), c.id] : p.filter((id) => id !== c.id))} />
+        ))}
       </section>
 
       <section className="flex flex-col gap-3">

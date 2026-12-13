@@ -715,5 +715,6 @@ export const adminChatbotApi = {
   visibility: (id: number, visible: boolean, reason: string) => api.post(`/admin/chatbot/merchants/${id}/visibility`, { visible, reason }),
   pending:    (merchantId?: number) => api.get('/admin/chatbot/pending', { params: merchantId ? { merchant_id: merchantId } : {} }),
   approve:    (id: number) => api.post(`/admin/chatbot/${id}/approve`),
+  approveMany: (ids: number[]) => api.post('/admin/chatbot/approve', { ids }),
   reject:     (id: number, note: string) => api.post(`/admin/chatbot/${id}/reject`, { note }),
 };

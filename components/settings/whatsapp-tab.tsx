@@ -487,6 +487,9 @@ function IntakeCard({ overview }: { overview: WaOverview }) {
     intake_reply_delay_max: i?.intake_reply_delay_max ?? 150,
     intake_remind_minutes: i?.intake_remind_minutes ?? 60,
     intake_expire_minutes: i?.intake_expire_minutes ?? 360,
+    intake_order_form: i?.intake_order_form ?? false,
+    intake_auto_start: !!i?.intake_auto_start_minutes,
+    intake_auto_start_minutes: i?.intake_auto_start_minutes ?? 5,
   });
   const [note, setNote] = useState<{ error?: string | null; ok?: string | null }>({});
   const save = useMutation({
@@ -507,6 +510,8 @@ function IntakeCard({ overview }: { overview: WaOverview }) {
       intake_reply_delay_max: Number(form.intake_reply_delay_max),
       intake_remind_minutes: Number(form.intake_remind_minutes),
       intake_expire_minutes: Number(form.intake_expire_minutes),
+      intake_order_form: form.intake_order_form,
+      intake_auto_start_minutes: form.intake_auto_start ? Number(form.intake_auto_start_minutes) : null,
     }),
     onSuccess: (res) => {
       qc.setQueryData(OVERVIEW_KEY, res.data.data);
@@ -554,6 +559,20 @@ function IntakeCard({ overview }: { overview: WaOverview }) {
                   The bot&apos;s wording and your own questions (“jam buka?”, “bisa COD?”) are edited on the <b>Chatbot replies</b> page.
                   Hontal opens that page for your shop on request, and approves each change before the bot uses it.
                 </p>
+                <Toggle checked={form.intake_order_form} onChange={(v) => setForm({ ...form, intake_order_form: v })} label="Order form for first-time customers"
+                  sub="A customer you have no address for yet, who says they want to order, gets one message asking for name, products and quantities, address with a landmark, and special requests. The bot reads the filled-in form at once, then confirms the location, payment and summary as usual. Customers you know get the usual questions with their saved address." />
+                <div className="space-y-1">
+                  <Toggle checked={form.intake_auto_start} onChange={(v) => setForm({ ...form, intake_auto_start: v })} label="Start the bot by itself"
+                    sub="When nobody pressed Start order or replied to a customer, the bot starts if the message greets or is about ordering. A complaint or a question for you stays with you." />
+                  {form.intake_auto_start && (
+                    <div className="flex flex-wrap items-center gap-2 pl-1 text-sm">
+                      <Label htmlFor="wa-auto-start">After</Label>
+                      <Input id="wa-auto-start" type="number" min={1} max={60} className="w-20" value={form.intake_auto_start_minutes}
+                        onChange={(e) => setForm({ ...form, intake_auto_start_minutes: Number(e.target.value) })} />
+                      <span className="text-gray-500">minutes without a reply</span>
+                    </div>
+                  )}
+                </div>
               </div>
 
               <div className="space-y-2">

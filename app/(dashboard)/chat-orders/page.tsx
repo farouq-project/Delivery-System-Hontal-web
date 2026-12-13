@@ -33,6 +33,8 @@ const STARTED: Record<string, string> = {
   order_change: 'a message about an order already made',
   followup: 'the customer’s message after an earlier order',
   catalogue: 'the customer’s question about the products',
+  question: 'the customer’s question (your own questions)',
+  auto: 'no reply from an admin within the set minutes',
 };
 const PAY_ROLES = ['merchant_owner', 'dispatcher'];
 /** Order notifications in a chat ("the driver is on the way" answers a waiting status question) */

@@ -1088,6 +1088,10 @@ export interface WaIntakeSettings {
   intake_reply_delay_max: number;
   intake_remind_minutes: number;
   intake_expire_minutes: number;
+  /** A first-time customer who wants to order gets the order form (everything at once) */
+  intake_order_form: boolean;
+  /** The bot starts by itself when nobody took up a customer's message within these minutes; null = off */
+  intake_auto_start_minutes: number | null;
   default_texts: { greeting: string; bot_reply: string; cannot_answer: string; change_reply: string };
 }
 
