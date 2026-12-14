@@ -12,7 +12,7 @@ const KEY = ['chatbot'];
 /** "Menunggu persetujuan" / "Ditolak" / "Aktif" */
 function StateBadge({ live, pending, review }: { live: boolean; pending: ChatbotPending | null; review: ChatbotReview | null }) {
   if (pending) {
-    const what = pending.action === 'delete' ? 'hapus' : pending.action === 'reset' ? 'kembali ke teks awal' : live ? 'perubahan' : 'baru';
+    const what = { delete: 'hapus', reset: 'kembali ke teks awal', enable: 'nyalakan', disable: 'matikan' }[pending.action as string] ?? (live ? 'perubahan' : 'baru');
     return <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800"><Clock className="h-3 w-3" /> Menunggu persetujuan ({what})</span>;
   }
   if (review?.decision === 'rejected' && review.proposal) {
@@ -187,19 +187,38 @@ function TextCard({ t, onChanged }: { t: ChatbotText; onChanged: (d: ChatbotOver
     requestAnimationFrame(() => { el.focus(); el.selectionStart = el.selectionEnd = a + token.length; });
   };
   const start = (text: string) => { setValue(text); setEditing(true); setError(null); };
+  const toggle = useMutation({
+    mutationFn: async (on: boolean) => (await chatbotApi.switchText(t.key, on)).data.data as ChatbotOverview,
+    onSuccess: (d) => { setError(null); onChanged(d); }, onError: (e) => setError(errorsOf(e)),
+  });
+  const switching = t.pending?.action === 'enable' || t.pending?.action === 'disable';
 
   return (
-    <div className="flex flex-col gap-2 rounded-xl border border-gray-200 bg-white p-4">
+    <div className={`flex flex-col gap-2 rounded-xl border p-4 ${t.enabled ? 'border-gray-200 bg-white' : 'border-dashed border-gray-300 bg-gray-50'}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="font-medium text-gray-900">{t.label}</p>
           <p className="text-xs text-gray-500">{t.hint}</p>
         </div>
         <div className="flex items-center gap-2">
+          {!t.enabled && <span className="rounded-full bg-gray-200 px-2 py-0.5 text-xs text-gray-700">Tidak dipakai</span>}
           {t.customised && !t.pending && <span className="rounded-full bg-blue-50 px-2 py-0.5 text-xs text-blue-700">Teks Anda</span>}
           <StateBadge live={false} pending={t.pending} review={t.review} />
         </div>
       </div>
+      {t.optional && (
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-0.5 h-4 w-4" checked={switching ? t.pending?.action === 'enable' : t.enabled}
+            disabled={toggle.isPending || (!!t.pending && !switching)}
+            onChange={(e) => toggle.mutate(e.target.checked)} />
+          <span>
+            <span className="font-medium text-gray-800">Dipakai chatbot</span>
+            <span className="block text-xs text-gray-500">
+              {t.enabled ? `Bila dimatikan: ${t.off}` : `Sekarang mati: ${t.off}`} Menyalakan atau mematikan juga menunggu persetujuan Hontal.
+            </span>
+          </span>
+        </label>
+      )}
       {!editing && <p className="whitespace-pre-wrap rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-800">{t.current}</p>}
       {!editing && t.pending && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">

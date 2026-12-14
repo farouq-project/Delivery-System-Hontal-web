@@ -487,7 +487,6 @@ function IntakeCard({ overview }: { overview: WaOverview }) {
     intake_reply_delay_max: i?.intake_reply_delay_max ?? 150,
     intake_remind_minutes: i?.intake_remind_minutes ?? 60,
     intake_expire_minutes: i?.intake_expire_minutes ?? 360,
-    intake_order_form: i?.intake_order_form ?? false,
     intake_auto_start: !!i?.intake_auto_start_minutes,
     intake_auto_start_minutes: i?.intake_auto_start_minutes ?? 5,
   });
@@ -510,7 +509,6 @@ function IntakeCard({ overview }: { overview: WaOverview }) {
       intake_reply_delay_max: Number(form.intake_reply_delay_max),
       intake_remind_minutes: Number(form.intake_remind_minutes),
       intake_expire_minutes: Number(form.intake_expire_minutes),
-      intake_order_form: form.intake_order_form,
       intake_auto_start_minutes: form.intake_auto_start ? Number(form.intake_auto_start_minutes) : null,
     }),
     onSuccess: (res) => {
@@ -556,11 +554,10 @@ function IntakeCard({ overview }: { overview: WaOverview }) {
                   admins get a push reminder after 5 and after 30 minutes until someone replies or marks the chat handled.
                 </p>
                 <p className="rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-600">
-                  The bot&apos;s wording and your own questions (“jam buka?”, “bisa COD?”) are edited on the <b>Chatbot replies</b> page.
-                  Hontal opens that page for your shop on request, and approves each change before the bot uses it.
+                  The bot&apos;s wording, which texts it sends (e.g. the order form for first-time customers) and your own questions
+                  (“jam buka?”, “bisa COD?”) are set on the <b>Chatbot replies</b> page. Hontal opens that page for your shop on request,
+                  and approves each change before the bot uses it.
                 </p>
-                <Toggle checked={form.intake_order_form} onChange={(v) => setForm({ ...form, intake_order_form: v })} label="Order form for first-time customers"
-                  sub="A customer you have no address for yet, who says they want to order, gets one message asking for name, products and quantities, address with a landmark, and special requests. The bot reads the filled-in form at once, then confirms the location, payment and summary as usual. Customers you know get the usual questions with their saved address." />
                 <div className="space-y-1">
                   <Toggle checked={form.intake_auto_start} onChange={(v) => setForm({ ...form, intake_auto_start: v })} label="Start the bot by itself"
                     sub="When nobody pressed Start order or replied to a customer, the bot starts if the message greets or is about ordering. A complaint or a question for you stays with you." />

@@ -7,7 +7,9 @@ import { adminChatbotApi } from '@/lib/api';
 import { getErrorMessage } from '@/lib/utils';
 import type { AdminChatbotMerchant, ChatbotChange } from '@/types';
 
-const ACTION: Record<ChatbotChange['action'], string> = { save: 'New / changed', reset: 'Back to the default text', delete: 'Delete' };
+const ACTION: Record<ChatbotChange['action'], string> = {
+  save: 'New / changed', reset: 'Back to the default text', delete: 'Delete', enable: 'Switch the text on', disable: 'Switch the text off',
+};
 
 function Version({ title, v }: { title: string; v: ChatbotChange['current'] }) {
   return (

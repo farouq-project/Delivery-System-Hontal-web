@@ -701,6 +701,7 @@ export const posApi = {
 export const chatbotApi = {
   overview:       () => api.get('/chatbot'),
   saveText:       (key: string, text: string | null) => api.put(`/chatbot/texts/${key}`, { text }),
+  switchText:     (key: string, enabled: boolean) => api.put(`/chatbot/texts/${key}/switch`, { enabled }),
   addQuestion:    (data: { title: string; phrases: string[]; reply: string }) => api.post('/chatbot/questions', data),
   updateQuestion: (id: number, data: { title: string; phrases: string[]; reply: string }) => api.put(`/chatbot/questions/${id}`, data),
   deleteQuestion: (id: number) => api.delete(`/chatbot/questions/${id}`),

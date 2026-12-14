@@ -1088,8 +1088,6 @@ export interface WaIntakeSettings {
   intake_reply_delay_max: number;
   intake_remind_minutes: number;
   intake_expire_minutes: number;
-  /** A first-time customer who wants to order gets the order form (everything at once) */
-  intake_order_form: boolean;
   /** The bot starts by itself when nobody took up a customer's message within these minutes; null = off */
   intake_auto_start_minutes: number | null;
   default_texts: { greeting: string; bot_reply: string; cannot_answer: string; change_reply: string };
@@ -1424,7 +1422,7 @@ export interface AdminBillingMerchant {
 // ─── Chatbot texts (owner page, approved by Hontal) ───
 
 export interface ChatbotPending {
-  action: 'save' | 'reset' | 'delete';
+  action: 'save' | 'reset' | 'delete' | 'enable' | 'disable';
   title: string | null;
   phrases: string[] | null;
   reply: string | null;
@@ -1444,6 +1442,13 @@ export interface ChatbotText {
   group: string;
   label: string;
   hint: string;
+  /** Can be switched off (with Hontal's approval) */
+  optional: boolean;
+  /** Sent by the bot now */
+  enabled: boolean;
+  default_on: boolean;
+  /** What happens when it is off */
+  off: string | null;
   vars: Record<string, string>;
   required: string[];
   default: string;
@@ -1476,7 +1481,7 @@ export interface ChatbotChange {
   merchant_id: number;
   merchant: string | null;
   kind: 'standard' | 'question';
-  action: 'save' | 'reset' | 'delete';
+  action: 'save' | 'reset' | 'delete' | 'enable' | 'disable';
   key: string | null;
   label: string | null;
   submitted_at: string | null;
