@@ -560,6 +560,10 @@ export const whatsappApi = {
   updateTemplate: (id: number, data: Record<string, unknown>) => api.put(`/whatsapp/templates/${id}`, data),
   deleteTemplate: (id: number) => api.delete(`/whatsapp/templates/${id}`),
   syncTemplates:  () => api.post('/whatsapp/templates/sync'),
+  copyStandardTemplates: () => api.post('/whatsapp/templates/copy-standard'),
+  submitTemplate: (id: number) => api.post(`/whatsapp/templates/${id}/submit`),
+  // "Hubungkan WhatsApp": the Embedded Signup result (the code is exchanged on the server at once)
+  completeSignup: (data: { event: string; data: Record<string, unknown>; code: string | null }) => api.post('/whatsapp/embedded-signup', data),
   attention:      () => api.get('/whatsapp/attention'),
   resolveAttention: (conversationId: number) => api.post(`/whatsapp/conversations/${conversationId}/resolve`),
   orderMessages:  (orderId: number) => api.get(`/orders/${orderId}/whatsapp-messages`),
@@ -710,6 +714,20 @@ export const chatbotApi = {
 };
 
 // Hontal: which merchants see the chatbot page, and approving their changes (super admin)
+// Hontal admin: WhatsApp accounts shared through Embedded Signup, and Hontal's Meta app
+export const adminWhatsappApi = {
+  overview:      () => api.get('/admin/whatsapp/onboarding'),
+  saveMeta:      (data: Record<string, unknown>) => api.put('/admin/whatsapp/onboarding/meta', data),
+  discover:      () => api.post('/admin/whatsapp/onboarding/discover'),
+  refresh:       (id: number) => api.post(`/admin/whatsapp/onboarding/${id}/refresh`),
+  attach:        (id: number, data: { merchant_id: number; phone_number_id?: string | null; pin?: string | null; replace?: boolean }) =>
+    api.post(`/admin/whatsapp/onboarding/${id}/attach`, data),
+  sync:          (id: number) => api.post(`/admin/whatsapp/onboarding/${id}/sync`),
+  copyTemplates: (id: number) => api.post(`/admin/whatsapp/onboarding/${id}/templates`),
+  templates:     (id: number) => api.get(`/admin/whatsapp/onboarding/${id}/templates`),
+  ignore:        (id: number) => api.post(`/admin/whatsapp/onboarding/${id}/ignore`),
+};
+
 export const adminChatbotApi = {
   merchants:  () => api.get('/admin/chatbot/merchants'),
   merchant:   (id: number) => api.get(`/admin/chatbot/merchants/${id}`),

@@ -6,7 +6,8 @@ import { Check, Copy, Pencil, RefreshCw, Trash2, Plus } from 'lucide-react';
 import { pushApi, whatsappApi } from '@/lib/api';
 import { disablePush, enablePush, pushState, type PushState } from '@/lib/push';
 import { formatInZone, getErrorMessage, zoneLabel } from '@/lib/utils';
-import type { WaAttentionRow, WaEvent, WaOverview, WaSettings, WaTemplateRow } from '@/types';
+import type { WaAttentionRow, WaEvent, WaOverview, WaSettings, WaTemplateCopyResult, WaTemplateRow } from '@/types';
+import { WhatsAppSignupButton } from '@/components/settings/whatsapp-signup-button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -133,8 +134,9 @@ function NumberCard({ overview }: { overview: WaOverview }) {
         <CardTitle className="text-base">WhatsApp number</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
+        {overview.signup && <SignupBlock overview={overview} />}
         <p className="text-xs text-gray-500">
-          Uses the official WhatsApp Business Platform (Cloud API). Find the phone number ID and WhatsApp Business Account ID in
+          Manual connection: uses the official WhatsApp Business Platform (Cloud API). Find the phone number ID and WhatsApp Business Account ID in
           Meta for Developers → your app → WhatsApp → API Setup. Use a permanent (system user) access token.
         </p>
 
@@ -199,7 +201,12 @@ function NumberCard({ overview }: { overview: WaOverview }) {
         )}
         <Message {...note} />
 
-        {account && (
+        {account?.connection_type === 'embedded_signup' && (
+          <p className="border-t border-gray-100 pt-4 text-xs text-gray-500">
+            Connected through Hontal’s Meta app (Hubungkan WhatsApp): Hontal receives the webhooks, nothing to set up in Meta.
+          </p>
+        )}
+        {account && account.connection_type !== 'embedded_signup' && (
           <div className="space-y-3 border-t border-gray-100 pt-4">
             <p className="text-sm font-medium">Webhook (delivery status and replies)</p>
             <p className="text-xs text-gray-500">
@@ -666,6 +673,34 @@ function IntakeCard({ overview }: { overview: WaOverview }) {
   );
 }
 
+/** "Hubungkan WhatsApp" (Meta Embedded Signup): the merchant's own number, also one already in the WhatsApp Business app */
+function SignupBlock({ overview }: { overview: WaOverview }) {
+  const qc = useQueryClient();
+  const signup = overview.signup!;
+  const pending = signup.pending;
+  return (
+    <div className="space-y-2 rounded-md border border-green-200 bg-green-50/60 px-4 py-3">
+      <p className="text-sm font-medium">Hubungkan WhatsApp</p>
+      <p className="text-xs text-gray-600">
+        Masuk dengan akun Facebook/Meta Anda dan pilih nomor WhatsApp toko. Nomor yang sudah dipakai di aplikasi WhatsApp Business tetap
+        bisa dipakai di aplikasi (coexistence). Setelah selesai, Hontal menyambungkan nomornya ke akun Anda.
+      </p>
+      {!signup.open_to_merchants && (
+        <p className="rounded bg-amber-50 px-2 py-1.5 text-xs text-amber-800">
+          Untuk sementara tombol ini hanya bisa dipakai oleh admin Hontal, selama aplikasi Meta Hontal masih ditinjau. Hubungi Hontal untuk menghubungkan nomor Anda.
+        </p>
+      )}
+      {pending && (
+        <p className="text-xs text-green-800">
+          Akun WhatsApp {pending.display_phone_number ?? pending.verified_name ?? ''} sudah diterima
+          {pending.onboarded_at ? ` (${formatInZone(pending.onboarded_at, overview.timezone)} ${zoneLabel(overview.timezone)})` : ''}. Hontal sedang menyelesaikan koneksinya.
+        </p>
+      )}
+      <WhatsAppSignupButton config={signup} onDone={() => qc.invalidateQueries({ queryKey: OVERVIEW_KEY })} />
+    </div>
+  );
+}
+
 // ── Setup checklist ───────────────────────────────────────────────────────────
 
 function SetupChecklist({ overview }: { overview: WaOverview }) {
@@ -943,6 +978,25 @@ function TemplatesCard({ overview }: { overview: WaOverview }) {
     mutationFn: (id: number) => whatsappApi.deleteTemplate(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: TEMPLATES_KEY }),
   });
+  const copy = useMutation({
+    mutationFn: whatsappApi.copyStandardTemplates,
+    onSuccess: (res) => {
+      qc.setQueryData(TEMPLATES_KEY, res.data.data);
+      const results = res.data.results as WaTemplateCopyResult[];
+      const failed = results.filter((r) => r.result === 'failed');
+      setNote({
+        ok: `Submitted ${results.filter((r) => r.result === 'submitted').length}, already there ${results.filter((r) => r.result === 'exists').length}. Meta reviews new templates, usually within minutes to a day.`,
+        error: failed.length ? failed.map((r) => `${r.name}: ${r.error}`).join(' · ') : null,
+      });
+    },
+    onError: (err) => setNote({ error: getErrorMessage(err) ?? 'Could not submit the templates.' }),
+  });
+  const submit = useMutation({
+    mutationFn: (id: number) => whatsappApi.submitTemplate(id),
+    onSuccess: (res) => { qc.invalidateQueries({ queryKey: TEMPLATES_KEY }); setNote({ ok: `Submitted ${res.data.data.name} to Meta: ${res.data.data.meta_status ?? 'PENDING'}.` }); },
+    onError: (err) => setNote({ error: getErrorMessage(err) ?? 'Could not submit the template.' }),
+  });
+  const connected = overview.account?.status === 'active';
 
   // The admin alert is optional: only expected once an admin number is set
   // Admin alerts are only expected once an admin number is set; questions only with the auto-reply on
@@ -956,8 +1010,13 @@ function TemplatesCard({ overview }: { overview: WaOverview }) {
     <Card>
       <CardHeader className="pb-3 flex flex-row items-center justify-between gap-2 space-y-0">
         <CardTitle className="text-base">Message templates</CardTitle>
-        <div className="flex gap-2">
-          <Button type="button" size="sm" variant="outline" disabled={sync.isPending || overview.account?.status !== 'active'} onClick={() => { setNote({}); sync.mutate(); }}>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button type="button" size="sm" variant="outline" disabled={copy.isPending || !connected || !overview.account?.waba_id}
+            title="Submit Hontal's six standard Utility templates to your WhatsApp Business account for review"
+            onClick={() => { if (confirm('Submit Hontal’s 6 standard templates to your WhatsApp Business account for Meta’s review? Templates that are already there stay as they are.')) { setNote({}); copy.mutate(); } }}>
+            {copy.isPending ? 'Submitting…' : 'Copy Hontal templates'}
+          </Button>
+          <Button type="button" size="sm" variant="outline" disabled={sync.isPending || !connected} onClick={() => { setNote({}); sync.mutate(); }}>
             <RefreshCw className={`h-3.5 w-3.5 ${sync.isPending ? 'animate-spin' : ''}`} /> Sync from Meta
           </Button>
           <Button type="button" size="sm" onClick={() => setEditing('new')}><Plus className="h-3.5 w-3.5" /> Add</Button>
@@ -993,7 +1052,15 @@ function TemplatesCard({ overview }: { overview: WaOverview }) {
                       {(t.parameters ?? []).map((p, i) => `{{${i + 1}}} ${p}`).join(' · ') || '—'}
                       {t.button_url_parameter && <span className="block text-gray-400">button: {t.button_url_parameter}</span>}
                     </td>
-                    <td className="px-3 py-2 text-xs">{t.meta_status ?? '—'}</td>
+                    <td className="px-3 py-2 text-xs">
+                      {t.meta_status ?? (t.meta_template_id ? '—' : (
+                        <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={submit.isPending || !connected || !t.body_text}
+                          title={t.body_text ? 'Submit this template to Meta for review' : 'Add the template text first'}
+                          onClick={() => { if (confirm(`Submit ${t.name} to Meta for review (category ${t.category ?? 'UTILITY'})?`)) { setNote({}); submit.mutate(t.id); } }}>
+                          Submit to Meta
+                        </Button>
+                      ))}
+                    </td>
                     <td className="px-3 py-2 whitespace-nowrap text-right">
                       <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(t)} aria-label={`Edit ${t.name}`}><Pencil className="h-3.5 w-3.5" /></Button>
                       <Button type="button" size="sm" variant="ghost" className="text-red-500" aria-label={`Delete ${t.name}`}

@@ -1053,6 +1053,90 @@ export interface WaOverview {
   alert_channels: { push_configured: boolean; email_configured: boolean; push_devices: number; recipients: number };
   /** Order via chat (Stage 2) */
   intake?: WaIntakeSettings;
+  /** "Hubungkan WhatsApp" (Embedded Signup) */
+  signup?: WaSignupInfo;
+}
+
+/** What the "Hubungkan WhatsApp" button needs (no secrets), and an account waiting for Hontal to attach it */
+export interface WaSignupInfo {
+  ready: boolean;
+  /** False while Hontal's Meta app is in development / App Review: only Hontal admins can finish the signup */
+  open_to_merchants: boolean;
+  app_id: string | null;
+  config_id: string | null;
+  version: 'v4' | 'v5';
+  graph_version: string;
+  pending: { display_phone_number: string | null; verified_name: string | null; is_on_biz_app: boolean | null; onboarded_at: string | null } | null;
+}
+
+export interface WaOnboardingCheck {
+  key: string;
+  ok: boolean | null;
+  label: string;
+  detail: string;
+}
+
+export interface WaOnboardingNumber {
+  id: string;
+  display_phone_number: string | null;
+  verified_name: string | null;
+  quality_rating: string | null;
+  platform_type: string | null;
+  status: string | null;
+  is_on_biz_app: boolean | null;
+}
+
+export interface WaTemplateCopyResult {
+  name: string;
+  result: 'submitted' | 'exists' | 'failed';
+  status: string | null;
+  error: string | null;
+}
+
+/** A WhatsApp account a client shared with Hontal through Embedded Signup */
+export interface WaOnboardingRow {
+  id: number;
+  waba_id: string;
+  waba_name: string | null;
+  owner_business_id: string | null;
+  source: 'embedded_signup' | 'webhook' | 'api';
+  status: 'detected' | 'attached' | 'removed' | 'ignored';
+  last_event: string | null;
+  removed_reason: string | null;
+  phone_number_id: string | null;
+  display_phone_number: string | null;
+  verified_name: string | null;
+  phone_numbers: WaOnboardingNumber[];
+  is_on_biz_app: boolean | null;
+  platform_type: string | null;
+  number_status: string | null;
+  has_token: boolean;
+  token_source: 'code' | 'system_user' | null;
+  requested_for: { id: number; name: string } | null;
+  merchant: { id: number; name: string } | null;
+  wa_account_id: number | null;
+  onboarded_at: string | null;
+  attached_at: string | null;
+  sync: {
+    possible: boolean; deadline: string | null; contacts_at: string | null; history_at: string | null;
+    history_progress: number | null; history_declined: boolean; contacts: number; messages: number;
+  };
+  templates: { name: string; status: string | null }[];
+  template_results: { at: string; results: WaTemplateCopyResult[] } | null;
+  checklist: WaOnboardingCheck[];
+  last_error: string | null;
+  created_at: string;
+}
+
+export interface WaOnboardingOverview {
+  meta: {
+    app_id: string | null; config_id: string | null; business_id: string | null;
+    has_app_secret: boolean; app_secret_from_env: boolean; has_system_token: boolean;
+    version: 'v4' | 'v5'; open_to_merchants: boolean; signup_ready: boolean;
+    graph_version: string; webhook_url: string; webhook_fields: string[];
+  };
+  onboardings: WaOnboardingRow[];
+  merchants: { id: number; name: string; account: { display_phone_number: string | null; connection_type: string } | null }[];
 }
 
 export interface WaIntakeSettings {
@@ -1242,6 +1326,7 @@ export interface WaTemplateRow {
   body_text: string | null;
   parameters: string[] | null;
   button_url_parameter: string | null;
+  meta_template_id: string | null;
   meta_status: string | null;
   is_active: boolean;
 }

@@ -182,9 +182,11 @@ export default function LoginPage() {
         </div>
 
         <footer className="py-4 px-6 text-center text-xs text-gray-400 space-x-3">
-          <a href="#" className="hover:text-gray-600">Privacy Policy</a>
+          <a href="https://hontal.id/privacy" className="hover:text-gray-600">Privacy Policy</a>
           <span>·</span>
-          <a href="#" className="hover:text-gray-600">Terms of Service</a>
+          <a href="https://hontal.id/platform-terms" className="hover:text-gray-600">Terms of Service</a>
+          <span>·</span>
+          <a href="https://hontal.id/data-deletion" className="hover:text-gray-600">Data deletion</a>
           <span>·</span>
           <span>{PLATFORM.name} v{PLATFORM.version} © {year}</span>
         </footer>
