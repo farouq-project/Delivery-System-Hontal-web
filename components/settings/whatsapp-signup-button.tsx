@@ -6,6 +6,7 @@ import { whatsappApi } from '@/lib/api';
 import { launchEmbeddedSignup, loadFacebookSdk } from '@/lib/embedded-signup';
 import { getErrorMessage } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { useLocaleStore } from '@/store/locale';
 
 export interface SignupButtonConfig {
   ready: boolean;
@@ -34,6 +35,7 @@ export function WhatsAppSignupButton({ config, label = 'Hubungkan WhatsApp', onD
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ error?: string; ok?: string }>({});
   const usable = config.ready && !!config.app_id && !!config.config_id;
+  const en = useLocaleStore((s) => s.locale) === 'en';
 
   useEffect(() => {
     if (!usable) return;
@@ -52,7 +54,8 @@ export function WhatsAppSignupButton({ config, label = 'Hubungkan WhatsApp', onD
       .then(async (result) => {
         const res = await whatsappApi.completeSignup(result);
         const received = res.data.data as Received;
-        setNote({ ok: `Diterima: ${received.display_phone_number ?? received.verified_name ?? 'akun WhatsApp'}. Hontal akan menyelesaikan koneksinya.` });
+        const number = received.display_phone_number ?? received.verified_name ?? (en ? 'WhatsApp account' : 'akun WhatsApp');
+        setNote({ ok: en ? `Received: ${number}. Hontal will finish the connection.` : `Diterima: ${number}. Hontal akan menyelesaikan koneksinya.` });
         onDone?.(received);
       })
       .catch((e) => {
@@ -65,10 +68,10 @@ export function WhatsAppSignupButton({ config, label = 'Hubungkan WhatsApp', onD
     <div className="flex flex-col gap-2">
       <div>
         <Button type="button" onClick={start} disabled={!usable || !sdkReady || busy} className="bg-[#25D366] text-white hover:bg-[#1eb457]">
-          <MessageCircle className="h-4 w-4" /> {busy ? 'Menunggu Meta…' : label}
+          <MessageCircle className="h-4 w-4" /> {busy ? (en ? 'Waiting for Meta…' : 'Menunggu Meta…') : label}
         </Button>
       </div>
-      {!usable && <p className="text-xs text-gray-500">Belum disiapkan oleh Hontal.</p>}
+      {!usable && <p className="text-xs text-gray-500">{en ? 'Not set up by Hontal yet.' : 'Belum disiapkan oleh Hontal.'}</p>}
       {note.error && <p className="text-xs text-red-600">{note.error}</p>}
       {note.ok && <p className="text-xs text-green-700">{note.ok}</p>}
     </div>

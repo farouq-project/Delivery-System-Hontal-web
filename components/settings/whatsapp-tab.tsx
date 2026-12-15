@@ -8,6 +8,7 @@ import { disablePush, enablePush, pushState, type PushState } from '@/lib/push';
 import { formatInZone, getErrorMessage, zoneLabel } from '@/lib/utils';
 import type { WaAttentionRow, WaEvent, WaOverview, WaSettings, WaTemplateCopyResult, WaTemplateRow } from '@/types';
 import { WhatsAppSignupButton } from '@/components/settings/whatsapp-signup-button';
+import { useLocaleStore } from '@/store/locale';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -673,30 +674,43 @@ function IntakeCard({ overview }: { overview: WaOverview }) {
   );
 }
 
+/** The "Hubungkan WhatsApp" block in both app languages (the sidebar's ID / EN switch) */
+const SIGNUP_TEXT = {
+  id: {
+    title: 'Hubungkan WhatsApp',
+    intro: 'Masuk dengan akun Facebook/Meta Anda dan pilih nomor WhatsApp toko. Nomor yang sudah dipakai di aplikasi WhatsApp Business tetap bisa dipakai di aplikasi (coexistence). Setelah selesai, Hontal menyambungkan nomornya ke akun Anda.',
+    adminsOnly: 'Untuk sementara tombol ini hanya bisa dipakai oleh admin Hontal, selama aplikasi Meta Hontal masih ditinjau. Hubungi Hontal untuk menghubungkan nomor Anda.',
+    received: (number: string, when: string) => `Akun WhatsApp ${number} sudah diterima${when}. Hontal sedang menyelesaikan koneksinya.`,
+  },
+  en: {
+    title: 'Connect WhatsApp',
+    intro: 'Log in with your Facebook/Meta account and choose the shop’s WhatsApp number. A number already used in the WhatsApp Business app keeps working in the app (coexistence). When you finish, Hontal connects the number to your account.',
+    adminsOnly: 'For now only Hontal admins can use this button, while Hontal’s Meta app is in review. Contact Hontal to connect your number.',
+    received: (number: string, when: string) => `WhatsApp account ${number} received${when}. Hontal is finishing the connection.`,
+  },
+};
+
 /** "Hubungkan WhatsApp" (Meta Embedded Signup): the merchant's own number, also one already in the WhatsApp Business app */
 function SignupBlock({ overview }: { overview: WaOverview }) {
   const qc = useQueryClient();
+  const locale = useLocaleStore((s) => s.locale);
+  const text = SIGNUP_TEXT[locale === 'en' ? 'en' : 'id'];
   const signup = overview.signup!;
   const pending = signup.pending;
   return (
     <div className="space-y-2 rounded-md border border-green-200 bg-green-50/60 px-4 py-3">
-      <p className="text-sm font-medium">Hubungkan WhatsApp</p>
-      <p className="text-xs text-gray-600">
-        Masuk dengan akun Facebook/Meta Anda dan pilih nomor WhatsApp toko. Nomor yang sudah dipakai di aplikasi WhatsApp Business tetap
-        bisa dipakai di aplikasi (coexistence). Setelah selesai, Hontal menyambungkan nomornya ke akun Anda.
-      </p>
+      <p className="text-sm font-medium">{text.title}</p>
+      <p className="text-xs text-gray-600">{text.intro}</p>
       {!signup.open_to_merchants && (
-        <p className="rounded bg-amber-50 px-2 py-1.5 text-xs text-amber-800">
-          Untuk sementara tombol ini hanya bisa dipakai oleh admin Hontal, selama aplikasi Meta Hontal masih ditinjau. Hubungi Hontal untuk menghubungkan nomor Anda.
-        </p>
+        <p className="rounded bg-amber-50 px-2 py-1.5 text-xs text-amber-800">{text.adminsOnly}</p>
       )}
       {pending && (
         <p className="text-xs text-green-800">
-          Akun WhatsApp {pending.display_phone_number ?? pending.verified_name ?? ''} sudah diterima
-          {pending.onboarded_at ? ` (${formatInZone(pending.onboarded_at, overview.timezone)} ${zoneLabel(overview.timezone)})` : ''}. Hontal sedang menyelesaikan koneksinya.
+          {text.received(pending.display_phone_number ?? pending.verified_name ?? '',
+            pending.onboarded_at ? ` (${formatInZone(pending.onboarded_at, overview.timezone)} ${zoneLabel(overview.timezone)})` : '')}
         </p>
       )}
-      <WhatsAppSignupButton config={signup} onDone={() => qc.invalidateQueries({ queryKey: OVERVIEW_KEY })} />
+      <WhatsAppSignupButton config={signup} label={text.title} onDone={() => qc.invalidateQueries({ queryKey: OVERVIEW_KEY })} />
     </div>
   );
 }
