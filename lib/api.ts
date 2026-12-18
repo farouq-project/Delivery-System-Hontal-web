@@ -714,6 +714,12 @@ export const chatbotApi = {
 };
 
 // Hontal: which merchants see the chatbot page, and approving their changes (super admin)
+// The merchant's public business page (app.hontal.id/toko/…), owner only
+export const businessPageApi = {
+  get:    () => api.get('/business-page'),
+  update: (data: Record<string, unknown>) => api.put('/business-page', data),
+};
+
 // Hontal admin: WhatsApp accounts shared through Embedded Signup, and Hontal's Meta app
 export const adminWhatsappApi = {
   overview:      () => api.get('/admin/whatsapp/onboarding'),

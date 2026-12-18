@@ -14,6 +14,7 @@ export interface SignupButtonConfig {
   config_id: string | null;
   version: 'v4' | 'v5';
   graph_version: string;
+  prefill?: { name?: string; email?: string; website?: string; country?: string; timezone?: string };
 }
 
 interface Received {
@@ -50,7 +51,7 @@ export function WhatsAppSignupButton({ config, label = 'Hubungkan WhatsApp', onD
     setNote({});
     setBusy(true);
     // FB.login must run straight from the click (popup blockers)
-    launchEmbeddedSignup({ appId: config.app_id!, configId: config.config_id!, version: config.version, graphVersion: config.graph_version })
+    launchEmbeddedSignup({ appId: config.app_id!, configId: config.config_id!, version: config.version, graphVersion: config.graph_version, prefill: config.prefill })
       .then(async (result) => {
         const res = await whatsappApi.completeSignup(result);
         const received = res.data.data as Received;

@@ -1066,7 +1066,33 @@ export interface WaSignupInfo {
   config_id: string | null;
   version: 'v4' | 'v5';
   graph_version: string;
+  /** What Meta's signup form starts with; website = the published Hontal business page */
+  prefill?: SignupPrefill;
   pending: { display_phone_number: string | null; verified_name: string | null; is_on_biz_app: boolean | null; onboarded_at: string | null } | null;
+}
+
+export interface SignupPrefill {
+  name?: string;
+  email?: string;
+  website?: string;
+  country?: string;
+  timezone?: string;
+}
+
+/** The merchant's public business page (app.hontal.id/toko/…) */
+export interface BusinessPageSettings {
+  enabled: boolean;
+  slug: string;
+  url: string;
+  description: string | null;
+  show_address: boolean;
+  show_phone: boolean;
+  show_email: boolean;
+  show_hours: boolean;
+  show_products: boolean;
+  published_at: string | null;
+  saved: boolean;
+  preview: { name: string; description: string; phone: string | null; email: string | null; address: string | null; hours: string | null; products: string[] };
 }
 
 export interface WaOnboardingCheck {

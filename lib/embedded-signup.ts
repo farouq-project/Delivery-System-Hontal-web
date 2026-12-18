@@ -26,6 +26,20 @@ export interface SignupConfig {
   configId: string;
   version: 'v4' | 'v5';
   graphVersion: string;
+  /** Pre-fills Meta's business portfolio screen (the client can still edit it) */
+  prefill?: { name?: string; email?: string; website?: string; country?: string; timezone?: string };
+}
+
+/** extras.setup.business for FB.login: only the values Hontal knows */
+function setupBusiness(p: SignupConfig['prefill']): Record<string, unknown> | undefined {
+  if (!p) return undefined;
+  const business: Record<string, unknown> = {};
+  if (p.name) business.name = p.name;
+  if (p.email) business.email = p.email;
+  if (p.website) business.website = p.website;
+  if (p.country) business.address = { country: p.country };
+  if (p.timezone) business.timezone = p.timezone;
+  return Object.keys(business).length ? business : undefined;
 }
 
 export interface SignupResult {
@@ -113,9 +127,11 @@ export function launchEmbeddedSignup(cfg: SignupConfig): Promise<SignupResult> {
     };
     window.addEventListener('message', onMessage);
 
+    const business = setupBusiness(cfg.prefill);
+    const setup = business ? { business } : {};
     const extras = cfg.version === 'v5'
-      ? { version: 'v5' }
-      : { setup: {}, featureType: 'whatsapp_business_app_onboarding', sessionInfoVersion: '3' };
+      ? { version: 'v5', setup }
+      : { setup, featureType: 'whatsapp_business_app_onboarding', sessionInfoVersion: '3' };
     fb.login((response) => {
       code = response?.authResponse?.code ?? null;
       settle();

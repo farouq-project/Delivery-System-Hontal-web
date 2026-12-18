@@ -681,12 +681,18 @@ const SIGNUP_TEXT = {
     intro: 'Masuk dengan akun Facebook/Meta Anda dan pilih nomor WhatsApp toko. Nomor yang sudah dipakai di aplikasi WhatsApp Business tetap bisa dipakai di aplikasi (coexistence). Setelah selesai, Hontal menyambungkan nomornya ke akun Anda.',
     adminsOnly: 'Untuk sementara tombol ini hanya bisa dipakai oleh admin Hontal, selama aplikasi Meta Hontal masih ditinjau. Hubungi Hontal untuk menghubungkan nomor Anda.',
     received: (number: string, when: string) => `Akun WhatsApp ${number} sudah diterima${when}. Hontal sedang menyelesaikan koneksinya.`,
+    website: (url: string) => `Situs web untuk Meta (sudah diisi otomatis): ${url}`,
+    noWebsite: 'Belum punya situs web? Meta memintanya. Terbitkan Halaman Bisnis gratis di Pengaturan → Business Profile; alamatnya otomatis diisi untuk Meta.',
+    openProfile: 'Buka Business Profile',
   },
   en: {
     title: 'Connect WhatsApp',
     intro: 'Log in with your Facebook/Meta account and choose the shop’s WhatsApp number. A number already used in the WhatsApp Business app keeps working in the app (coexistence). When you finish, Hontal connects the number to your account.',
     adminsOnly: 'For now only Hontal admins can use this button, while Hontal’s Meta app is in review. Contact Hontal to connect your number.',
     received: (number: string, when: string) => `WhatsApp account ${number} received${when}. Hontal is finishing the connection.`,
+    website: (url: string) => `Website for Meta (filled in automatically): ${url}`,
+    noWebsite: 'No website yet? Meta asks for one. Publish your free business page in Settings → Business Profile; its address is filled in for Meta automatically.',
+    openProfile: 'Open Business Profile',
   },
 };
 
@@ -708,6 +714,14 @@ function SignupBlock({ overview }: { overview: WaOverview }) {
         <p className="text-xs text-green-800">
           {text.received(pending.display_phone_number ?? pending.verified_name ?? '',
             pending.onboarded_at ? ` (${formatInZone(pending.onboarded_at, overview.timezone)} ${zoneLabel(overview.timezone)})` : '')}
+        </p>
+      )}
+      {signup.prefill?.website ? (
+        <p className="text-xs text-gray-600">{text.website(signup.prefill.website)}</p>
+      ) : (
+        <p className="text-xs text-gray-600">
+          {text.noWebsite}{' '}
+          <a href="/settings?tab=profile" className="font-medium text-blue-600 hover:underline">{text.openProfile}</a>
         </p>
       )}
       <WhatsAppSignupButton config={signup} label={text.title} onDone={() => qc.invalidateQueries({ queryKey: OVERVIEW_KEY })} />

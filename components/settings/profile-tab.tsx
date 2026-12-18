@@ -7,6 +7,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import type { MerchantProfile, BusinessProfile, BusinessUnit } from '@/types';
+import { BusinessPageCard } from '@/components/settings/business-page-card';
+import { useAuthStore } from '@/store/auth';
 
 const BUSINESS_TYPES = [
   { value: 'food_distributor', label: 'Food Distributor' },
@@ -34,6 +36,7 @@ const BUSINESS_UNITS: { value: BusinessUnit; label: string }[] = [
 
 export function ProfileTab() {
   const qc = useQueryClient();
+  const isOwner = useAuthStore((st) => st.user?.role === 'merchant_owner');
 
   // ── Company identity (merchants table) ──────────────────────────────
   const { data: res, isLoading } = useQuery({
@@ -314,6 +317,8 @@ export function ProfileTab() {
         {bizMutation.isError && <span className="text-sm text-red-600">Failed to save. Try again.</span>}
       </div>
     </form>
+    {/* The public business page: only the owner publishes it */}
+    {isOwner && <BusinessPageCard />}
     </div>
   );
 }
