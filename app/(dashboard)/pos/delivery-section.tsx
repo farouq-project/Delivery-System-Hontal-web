@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useQuery } from '@tanstack/react-query';
 import { Link2, MapPin, Search } from 'lucide-react';
 import { customersApi, kirimApi, ordersApi } from '@/lib/api';
@@ -8,6 +9,12 @@ import type { Customer } from '@/types';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
+
+// Leaflet needs the browser: the preview map loads on the client only
+const LocationPreview = dynamic(() => import('./location-preview'), {
+  ssr: false,
+  loading: () => <div className="h-[160px] animate-pulse rounded-md bg-gray-100" />,
+});
 
 export interface DeliveryState {
   deliveryType: 'merchant_managed' | 'hontal_kirim';
@@ -213,7 +220,10 @@ export default function DeliverySection({ value, onChange }: Props) {
           </Button>
         </div>
         {value.coords ? (
-          <p className="text-xs text-green-600">Location set ({value.coords.lat.toFixed(5)}, {value.coords.lng.toFixed(5)})</p>
+          <>
+            <p className="text-xs text-green-600">Location set ({value.coords.lat.toFixed(5)}, {value.coords.lng.toFixed(5)}) — check the pin on the map</p>
+            <LocationPreview lat={value.coords.lat} lng={value.coords.lng} />
+          </>
         ) : (
           <p className={`text-xs ${isKirim ? 'text-red-500' : 'text-gray-400'}`}>
             {isKirim ? 'Hontal Kirim needs a map location — paste a link or find the address.' : 'No map location yet — it will be looked up from the address.'}
