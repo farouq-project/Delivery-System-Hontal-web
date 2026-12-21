@@ -15,6 +15,7 @@ import { TrackingTab } from '@/components/settings/tracking-tab';
 import { NotificationsTab } from '@/components/settings/notifications-tab';
 import { BranchesTab } from '@/components/settings/branches-tab';
 import { WhatsAppTab } from '@/components/settings/whatsapp-tab';
+import { ChatDataTab } from '@/components/settings/chat-data-tab';
 
 const OWNER_ROLES = ['merchant_owner', 'developer', 'super_admin'];
 
@@ -29,6 +30,8 @@ const TABS = [
   { id: 'notifications', label: 'Notifications' },
   { id: 'whatsapp',      label: 'WhatsApp' },
   { id: 'branches',      label: 'Branches' },
+  // The business owner only (the API allows merchant_owner)
+  { id: 'chat-data',     label: 'Chat data', ownerOnly: true },
 ];
 
 export default function SettingsPageWrapper() {
@@ -41,7 +44,9 @@ function SettingsPage() {
   // history.pushState (kept in sync with useSearchParams by Next) rather than router.push, which does nothing when the
   // page was opened with ?tab= already in the URL.
   const requested = useSearchParams().get('tab');
-  const activeTab = TABS.some((t) => t.id === requested) ? (requested as string) : 'profile';
+  const isMerchantOwner = user?.role === 'merchant_owner';
+  const tabs = TABS.filter((t) => !t.ownerOnly || isMerchantOwner);
+  const activeTab = tabs.some((t) => t.id === requested) ? (requested as string) : 'profile';
   const setActiveTab = (id: string) => {
     if (id !== activeTab) window.history.pushState(null, '', `?tab=${id}`);
   };
@@ -94,6 +99,7 @@ function SettingsPage() {
       case 'notifications': return <NotificationsTab />;
       case 'whatsapp':      return <WhatsAppTab />;
       case 'branches':      return <BranchesTab />;
+      case 'chat-data':     return <ChatDataTab />;
       default:              return null;
     }
   };
@@ -108,7 +114,7 @@ function SettingsPage() {
       {/* Tab navigation — horizontal scroll on mobile */}
       <div className="border-b border-gray-200 mb-6">
         <nav className="flex gap-0 overflow-x-auto -mb-px" aria-label="Settings tabs">
-          {TABS.map(({ id, label }) => (
+          {tabs.map(({ id, label }) => (
             <button
               key={id}
               type="button"

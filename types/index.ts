@@ -1608,3 +1608,128 @@ export interface AdminChatbotMerchant {
   bot_on: boolean;
   pending: number;
 }
+
+// ── Chat data and bot training ──────────────────────────────────────────────
+
+export interface ChatDataSettings {
+  training_consent: boolean;
+  consent_changed_at?: string | null;
+  retention_months: number;
+  media_limit_mb: number;
+  shadow_mode: boolean;
+  kb_live: boolean;
+  pruned_at?: string | null;
+}
+
+export interface ChatDataOverview {
+  merchant?: { id: number; name: string };
+  settings: ChatDataSettings;
+  counts: { live: number; live_customers: number; history: number; imported: number; media_files: number; media_mb: number; first_at: string | null };
+  batches: { id: number; files: string[]; chat_title: string | null; business_senders: string[]; counts: Record<string, number>; first_at: string | null; last_at: string | null; created_at: string }[];
+  audits: { id: number; action: string; purpose: string | null; details: Record<string, unknown> | null; by: string | null; at: string }[];
+}
+
+export interface ChatExportRow {
+  conversation_id: string;
+  source: 'live' | 'history' | 'imported';
+  timestamp_wib: string | null;
+  direction: string;
+  sender_role: string;
+  message_type: string;
+  text: string;
+  media_ref: string | null;
+  order_id: number | null;
+}
+
+export interface ChatExportPreview {
+  total: number;
+  anonymized: boolean;
+  columns: string[];
+  sample: ChatExportRow[];
+}
+
+export interface ChatImportPreview {
+  token: string;
+  files: string[];
+  threads: { title: string; file: string; messages: number }[];
+  messages: number;
+  types: Record<string, number>;
+  senders: { name: string; messages: number }[];
+  suggested_business: string[];
+  date_order: 'dmy' | 'mdy';
+  ambiguous: boolean;
+  first_at: string | null;
+  last_at: string | null;
+  sample: { thread: string; sent_at: string | null; sender: string | null; type: string; body: string }[];
+  warnings: string[];
+}
+
+export interface BotIntentReport {
+  intent: string;
+  count: number;
+  share: number;
+  examples: string[];
+  common_words: Record<string, number>;
+  avg_reply_seconds: number | null;
+  best_replies: { label_id: number; customer: string; reply: string; seconds: number | null; led_to_order: boolean | null; score: number }[];
+}
+
+export interface BotReport {
+  exchanges: number;
+  labelled: number;
+  sources: Record<string, number>;
+  intents: BotIntentReport[];
+  short_forms: { form: string; means: string; count: number }[];
+  peak_hours: number[];
+  response_time: { replies: number; avg_seconds: number | null; median_seconds: number | null };
+  needed_human: { intent: string; count: number; examples: string[] }[];
+  style: { replies: number; avg_chars: number; avg_words: number; emoji_share: number; emojis: Record<string, number>; address_terms: Record<string, number>; greetings: Record<string, number>; closings: Record<string, number> };
+}
+
+export interface BotKbEntryRow {
+  id: number;
+  entry_key: string;
+  version: number;
+  intent: string | null;
+  questions: string[];
+  answer: string;
+  status: 'draft' | 'active' | 'archived' | 'rejected';
+  source: string;
+  price_warning: boolean;
+  approved_at: string | null;
+}
+
+export interface BotStyleContent {
+  tone: string;
+  greetings: string[];
+  closings: string[];
+  emojis: string[];
+  address_terms: string[];
+  max_words: number;
+  handover_rules: string[];
+}
+
+export interface BotEvalScores {
+  items: number; rated: number; good: number; needs_fix: number; should_handover: number;
+  good_share: number | null; handover_share: number | null; errors: number; cost_usd: number;
+}
+
+export interface BotShadowReport {
+  drafts: number; with_admin_reply: number; avg_similarity: number | null; similar_share: number | null;
+  handover_share: number | null; rated: number; as_good_share: number | null; cost_usd: number; errors: number;
+}
+
+export interface BotTrainingOverview {
+  merchant: { id: number; name: string };
+  settings: { training_consent: boolean; shadow_mode: boolean; kb_live: boolean };
+  intents: Record<string, string>;
+  labels: { total: number; unlabelled: number; by_admin: number; held_out: number };
+  analysis: { id: number; status: string; exchanges: number; classified: number; cost_usd: number; report: BotReport | null; created_at: string } | null;
+  analysis_cost_usd: number;
+  entries: BotKbEntryRow[];
+  style: { id: number; version: number; status: string; source: string; content: BotStyleContent; approved_at: string | null }[];
+  examples: { id: number; title: string | null; intent: string | null; turns: { role: string; text: string }[]; status: string; source: string }[];
+  examples_active: number;
+  eval_sets: { id: number; name: string; items: number; runs: { id: number; include_drafts: boolean; created_at: string; scores: BotEvalScores }[] }[];
+  shadow: BotShadowReport;
+}

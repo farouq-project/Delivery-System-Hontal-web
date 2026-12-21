@@ -713,7 +713,69 @@ export const chatbotApi = {
   test:           (text: string) => api.post('/chatbot/test', { text }),
 };
 
-// Hontal: which merchants see the chatbot page, and approving their changes (super admin)
+// Chat data, merchant owner: consent, retention, own export, delete all
+export const chatDataApi = {
+  overview:      () => api.get('/chat-data'),
+  settings:      (data: { training_consent?: boolean; retention_months?: number }) => api.put('/chat-data/settings', data),
+  exportPreview: (data: Record<string, unknown>) => api.post('/chat-data/export/preview', data),
+  exportFile:    (data: Record<string, unknown>) => api.post('/chat-data/export', data, { responseType: 'blob' }),
+  deleteAll:     (confirm: string) => api.post('/chat-data/delete-all', { confirm }),
+};
+
+// Chat data, Hontal admin: imports, exports, Hontal's switches per merchant
+export const adminChatDataApi = {
+  merchants:     () => api.get('/admin/chat-data/merchants'),
+  merchant:      (id: number) => api.get(`/admin/chat-data/merchants/${id}`),
+  settings:      (id: number, data: Record<string, unknown>) => api.put(`/admin/chat-data/merchants/${id}/settings`, data),
+  importPreview: (id: number, files: File[], dateOrder?: string) => {
+    const form = new FormData();
+    files.forEach((f) => form.append('files[]', f));
+    if (dateOrder) form.append('date_order', dateOrder);
+    return api.post(`/admin/chat-data/merchants/${id}/import/preview`, form, { headers: { 'Content-Type': 'multipart/form-data' } });
+  },
+  importAgain:   (id: number, token: string, dateOrder: string) => api.post(`/admin/chat-data/merchants/${id}/import/again`, { token, date_order: dateOrder }),
+  importSave:    (id: number, data: { token: string; business_senders: string[]; date_order?: string }) => api.post(`/admin/chat-data/merchants/${id}/import`, data),
+  deleteBatch:   (batchId: number) => api.delete(`/admin/chat-data/batches/${batchId}`),
+  exportPreview: (id: number, data: Record<string, unknown>) => api.post(`/admin/chat-data/merchants/${id}/export/preview`, data),
+  exportFile:    (id: number, data: Record<string, unknown>) => api.post(`/admin/chat-data/merchants/${id}/export`, data, { responseType: 'blob' }),
+};
+
+// Bot training per merchant (Hontal admin)
+const bt = (id: number, path = '') => `/admin/bot-training/merchants/${id}${path ? `/${path}` : ''}`;
+export const adminBotTrainingApi = {
+  overview:     (id: number) => api.get(bt(id)),
+  analyze:      (id: number, limit?: number) => api.post(bt(id, 'analyze'), limit ? { limit } : {}),
+  labels:       (id: number, intent?: string) => api.get(bt(id, 'labels'), { params: intent ? { intent } : {} }),
+  relabel:      (id: number, labelId: number, intent: string) => api.put(bt(id, `labels/${labelId}`), { intent }),
+  drafts:       (id: number) => api.post(bt(id, 'drafts')),
+  saveEntry:    (id: number, data: { intent?: string | null; questions: string[]; answer: string }, entryId?: number) =>
+    entryId ? api.put(bt(id, `kb/${entryId}`), data) : api.post(bt(id, 'kb'), data),
+  entryAction:  (id: number, entryId: number, action: 'approve' | 'reject' | 'archive') => api.post(bt(id, `kb/${entryId}/${action}`)),
+  versions:     (id: number, key: string) => api.get(bt(id, `kb-versions/${key}`)),
+  saveStyle:    (id: number, data: Record<string, unknown>) => api.put(bt(id, 'style'), data),
+  approveStyle: (id: number, styleId: number) => api.post(bt(id, `style/${styleId}/approve`)),
+  saveExample:  (id: number, data: Record<string, unknown>) => api.post(bt(id, 'examples'), data),
+  exampleAction: (id: number, exampleId: number, action: 'approve' | 'reject' | 'archive') => api.post(bt(id, `examples/${exampleId}/${action}`)),
+  createEvalSet: (id: number, size: number) => api.post(bt(id, 'eval-sets'), { size }),
+  runEval:      (id: number, setId: number, includeDrafts: boolean) => api.post(bt(id, `eval-sets/${setId}/run`), { include_drafts: includeDrafts }),
+  evalRun:      (id: number, runId: number) => api.get(bt(id, `eval-runs/${runId}`)),
+  rate:         (id: number, resultId: number, rating: string) => api.put(bt(id, `eval-results/${resultId}`), { rating }),
+  shadow:       (id: number) => api.get(bt(id, 'shadow')),
+  rateShadow:   (id: number, draftId: number, rating: string) => api.put(bt(id, `shadow/${draftId}`), { rating }),
+};
+
+/** Saves a blob response as a file (the name from Content-Disposition) */
+export function saveDownload(res: { data: Blob; headers: Record<string, unknown> }, fallback: string) {
+  const disposition = String(res.headers['content-disposition'] ?? '');
+  const name = /filename="?([^";]+)"?/.exec(disposition)?.[1] ?? fallback;
+  const url = URL.createObjectURL(res.data);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 // The merchant's public business page (app.hontal.id/toko/…), owner only
 export const businessPageApi = {
   get:    () => api.get('/business-page'),
@@ -734,6 +796,7 @@ export const adminWhatsappApi = {
   ignore:        (id: number) => api.post(`/admin/whatsapp/onboarding/${id}/ignore`),
 };
 
+// Hontal: which merchants see the chatbot page, and approving their changes (super admin)
 export const adminChatbotApi = {
   merchants:  () => api.get('/admin/chatbot/merchants'),
   merchant:   (id: number) => api.get(`/admin/chatbot/merchants/${id}`),
