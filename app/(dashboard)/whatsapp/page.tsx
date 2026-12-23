@@ -6,15 +6,17 @@ import { MessageCircle } from 'lucide-react';
 import { useAuthStore } from '@/store/auth';
 import { WhatsAppTab, type WhatsAppSection } from '@/components/settings/whatsapp-tab';
 import { ChatDataTab } from '@/components/settings/chat-data-tab';
+import { OutreachTab } from '@/components/whatsapp/outreach-tab';
 
 const OWNER_ROLES = ['merchant_owner', 'developer', 'super_admin'];
 
 /** Everything WhatsApp, one tab per part (was Settings → WhatsApp and Settings → Chat data) */
-const TABS: { id: Exclude<WhatsAppSection, 'all'> | 'chat-data'; label: string; ownerOnly?: boolean }[] = [
+const TABS: { id: Exclude<WhatsAppSection, 'all'> | 'chat-data' | 'outreach'; label: string; ownerOnly?: boolean }[] = [
   { id: 'connection',    label: 'Connection' },
   { id: 'notifications', label: 'Notifications & templates' },
   { id: 'alerts',        label: 'Admin alerts' },
   { id: 'chat-orders',   label: 'Chat orders' },
+  { id: 'outreach',      label: 'Follow-up & promo' },
   // The business owner only (the API allows merchant_owner)
   { id: 'chat-data',     label: 'Chat data', ownerOnly: true },
 ];
@@ -58,7 +60,7 @@ function WhatsAppPage() {
       </div>
 
       <div className="max-w-3xl">
-        {active === 'chat-data' ? <ChatDataTab /> : <WhatsAppTab section={active} />}
+        {active === 'chat-data' ? <ChatDataTab /> : active === 'outreach' ? <OutreachTab /> : <WhatsAppTab section={active} />}
       </div>
     </div>
   );

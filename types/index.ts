@@ -1819,3 +1819,36 @@ export interface WhatsAppAdsReport {
   totals: { chats: number; customers: number; new_customers: number; orders: number; revenue: number };
   ads: WhatsAppAdRow[];
 }
+
+// ── Follow-up & promo from the admins' own WhatsApp ───────────────────────────
+
+export interface OutreachCheck { allowed: boolean; reason: string | null; next_at: string | null }
+
+export interface OutreachOption {
+  kind: 'follow_up' | 'opt_in' | 'promo';
+  promo_id: number | null;
+  name: string | null;
+  check: OutreachCheck;
+  text: string;
+}
+
+export interface OutreachOptions {
+  enabled: boolean;
+  wa_id: string | null;
+  consent: { status: 'yes' | 'no'; source: string; decided_at: string } | null;
+  window: { start: string; end: string };
+  options: OutreachOption[];
+}
+
+export interface OutreachPromo {
+  id: number; name: string; body: string; active: boolean; starts_on: string | null; ends_on: string | null; sent: number; confirmed: number;
+}
+
+export interface OutreachOverview {
+  settings: { enabled: boolean; follow_up_text: string | null; opt_in_text: string | null };
+  defaults: { follow_up_text: string; opt_in_text: string };
+  rules: { interval_days: number; window: { start: string; end: string } };
+  promos: OutreachPromo[];
+  last_30_days: { follow_up: number; promo: number; opt_in: number; confirmed: number };
+  consents: { yes: number; no: number };
+}

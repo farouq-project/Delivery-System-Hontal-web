@@ -8,6 +8,8 @@ import { crmApi } from '@/lib/api';
 import { cn, getErrorMessage } from '@/lib/utils';
 import type { CrmFollowUpItem, CrmFollowUpList } from '@/types';
 import { StatusBadge, WhatsAppLink, formatDay, relativeDays } from './habits';
+import { OutreachButton } from './OutreachButton';
+import { featuresApi } from '@/lib/api';
 
 const KEY = ['crm-follow-ups'];
 const MORE_STEP = 20;
@@ -18,6 +20,9 @@ function lateness(i: CrmFollowUpItem): string {
 }
 
 function Row({ item, busy, onToggle }: { item: CrmFollowUpItem; busy: boolean; onToggle: (done: boolean) => void }) {
+  // Follow-up & promo switched on by the owner: prepared texts with Hontal's limits instead of a plain chat link
+  const { data: featuresRes } = useQuery({ queryKey: ['features'], queryFn: featuresApi.list, staleTime: 5 * 60 * 1000 });
+  const outreach = Boolean(featuresRes?.data?.data?.wa_outreach);
   const products = item.top_products.slice(0, 2).map((p) => p.name).join(', ');
   return (
     <li className={cn('flex items-start gap-3 px-3 py-2.5', item.done && 'bg-gray-50')}>
@@ -48,7 +53,7 @@ function Row({ item, busy, onToggle }: { item: CrmFollowUpItem; busy: boolean; o
           </p>
         )}
       </div>
-      {!item.done && <div className="shrink-0"><WhatsAppLink phone={item.phone} /></div>}
+      {!item.done && <div className="shrink-0">{outreach ? <OutreachButton customerId={item.customer_id} /> : <WhatsAppLink phone={item.phone} />}</div>}
     </li>
   );
 }

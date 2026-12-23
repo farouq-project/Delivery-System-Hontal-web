@@ -2,7 +2,9 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useQuery } from '@tanstack/react-query';
 import { useAuthStore } from '@/store/auth';
+import { featuresApi } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { CalendarDays, ListChecks } from 'lucide-react';
 
@@ -17,8 +19,12 @@ const subNav = [
 export default function CrmLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const user     = useAuthStore((s) => s.user);
+  // The shop's admins (dispatcher) too, where the owner switched follow-up & promo on (as the API)
+  const { data: featuresRes, isLoading } = useQuery({ queryKey: ['features'], queryFn: featuresApi.list, staleTime: 5 * 60 * 1000, enabled: user?.role === 'dispatcher' });
+  const dispatcherAllowed = user?.role === 'dispatcher' && Boolean(featuresRes?.data?.data?.wa_outreach);
 
-  if (!CRM_ROLES.includes(user?.role ?? '')) {
+  if (user?.role === 'dispatcher' && isLoading) return <div className="m-6 h-24 animate-pulse rounded bg-gray-100" />;
+  if (!CRM_ROLES.includes(user?.role ?? '') && !dispatcherAllowed) {
     return (
       <div className="p-8 text-center text-gray-500">
         <p>You do not have permission to access the CRM.</p>

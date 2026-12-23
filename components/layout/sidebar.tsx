@@ -49,7 +49,8 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
     { href: '/dashboard',  label: t.nav.dashboard, icon: LayoutDashboard },
     ...(posRole && features.pos ? [{ href: '/pos', label: t.nav.pos, icon: ShoppingCart }] : []),
     { href: '/customers',  label: t.nav.customers,  icon: Users },
-    ...(crmRole ? [{ href: '/crm', label: t.nav.crm, icon: HeartHandshake }] : []),
+    // CRM: also the shop's admins (dispatcher) where the owner switched follow-up & promo on
+    ...(crmRole || (user?.role === 'dispatcher' && features.wa_outreach) ? [{ href: '/crm', label: t.nav.crm, icon: HeartHandshake }] : []),
     ...(!isOps ? [{ href: '/drivers', label: t.nav.drivers, icon: Truck }] : []),
     { href: '/orders',     label: t.nav.orders,     icon: PackageOpen },
     ...(chatRole && features.chat_orders ? [{ href: '/chat-orders', label: t.nav.chat_orders, icon: MessageSquareText }] : []),

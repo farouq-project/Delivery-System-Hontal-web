@@ -585,6 +585,17 @@ export const pushApi = {
 };
 
 // CRM — customer buying habits
+// Follow-up & promo from the admins' own WhatsApp (click-to-chat): owner settings and the CRM buttons
+export const outreachApi = {
+  overview:    () => api.get('/whatsapp/outreach'),
+  update:      (data: Record<string, unknown>) => api.put('/whatsapp/outreach', data),
+  savePromo:   (data: Record<string, unknown>, id?: number) => (id ? api.put(`/whatsapp/outreach/promos/${id}`, data) : api.post('/whatsapp/outreach/promos', data)),
+  deletePromo: (id: number) => api.delete(`/whatsapp/outreach/promos/${id}`),
+  options:     (customerId: number) => api.get(`/crm/outreach/customers/${customerId}`),
+  open:        (customerId: number, kind: string, promoId: number | null) => api.post('/crm/outreach/open', { customer_id: customerId, kind, promo_id: promoId }),
+  consent:     (customerId: number, status: 'yes' | 'no' | null) => api.put(`/crm/outreach/customers/${customerId}/consent`, { status }),
+};
+
 export const crmApi = {
   customerHabits: (refresh = false) =>
     api.get('/crm/customer-habits', { params: refresh ? { refresh: 1 } : undefined }),
