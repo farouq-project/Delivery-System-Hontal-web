@@ -6,7 +6,7 @@ import { useState } from 'react';
 import {
   Building2, FileText, CreditCard, Activity, Shield, ClipboardList, LogOut,
   LayoutDashboard, BarChart2, Search, Settings2, FlaskConical, ContactRound,
-  Menu, ChevronLeft, X, Truck, Users, Receipt, Bot, MessageCircle, Database,
+  Menu, ChevronLeft, X, Truck, Users, Receipt, Bot, MessageCircle, KeyRound, Database,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/store/auth';
@@ -31,6 +31,7 @@ const platformNav = [
   { href: '/admin/settings',      label: 'Settings',        icon: Settings2 },
   { href: '/admin/trial-wizard',  label: 'Trial Wizard',    icon: FlaskConical },
   { href: '/admin/crm',           label: 'Sales CRM',       icon: ContactRound },
+  { href: '/admin/account',       label: 'My Account',      icon: KeyRound },
 ];
 
 const kirimNav = [

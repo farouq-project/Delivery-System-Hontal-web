@@ -76,6 +76,9 @@ export const authApi = {
     api.post('/auth/login', { email, password, terminal_id: 'pwa-dispatch', branch_id: 1, app_version: '1.0.0' }),
   me: () => api.get('/auth/me'),
   logout: () => api.post('/auth/logout'),
+  // The signed-in user's own password; other devices are signed out
+  changePassword: (current: string, next: string, confirm: string) =>
+    api.post('/auth/change-password', { current_password: current, new_password: next, new_password_confirmation: confirm }),
 };
 
 // Customers
