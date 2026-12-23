@@ -2,10 +2,11 @@
 
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { makeQueryClient } from '@/lib/query-clients';
 import { useAuthStore } from '@/store/auth';
 
-const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1 } } });
+const queryClient = makeQueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1 } } });
 
 /** The printable invoice, outside the dashboard chrome: signed-in users only (the owner, or Hontal's admin). */
 export default function InvoiceLayout({ children }: { children: React.ReactNode }) {

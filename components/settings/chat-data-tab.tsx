@@ -16,7 +16,7 @@ const ACTIONS: Record<string, string> = {
 };
 const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'short' }) : '—');
 
-/** Settings → Chat data (owner): what Hontal keeps, consent, retention, an own copy, delete all */
+/** WhatsApp → Chat data (owner): what Hontal keeps, consent, retention, an own copy, delete all */
 export function ChatDataTab() {
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: KEY, queryFn: async () => (await chatDataApi.overview()).data.data as ChatDataOverview });

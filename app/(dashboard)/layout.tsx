@@ -5,11 +5,12 @@ import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/store/auth';
 import { Sidebar } from '@/components/layout/sidebar';
 import { Footer } from '@/components/layout/footer';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { makeQueryClient } from '@/lib/query-clients';
 import { Menu } from 'lucide-react';
 import { AlertBell } from '@/components/alerts/alert-bell';
 
-const queryClient = new QueryClient({
+const queryClient = makeQueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: 1 } },
 });
 

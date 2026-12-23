@@ -74,7 +74,7 @@ export function AdminDataTab({ merchantId }: { merchantId: number }) {
         <p className="text-xs text-gray-500">First message {when(c.first_at)} · last automatic clean-up {when(s.pruned_at)}</p>
       </Section>
 
-      <Section title="Settings" hint="Consent and retention belong to the owner (Settings → Chat data); Hontal only reads them here.">
+      <Section title="Settings" hint="Consent and retention belong to the owner (WhatsApp → Chat data); Hontal only reads them here.">
         <div className="grid gap-2 text-sm sm:grid-cols-2">
           <p>Owner consent for bot training: <b className={s.training_consent ? 'text-green-700' : 'text-gray-700'}>{s.training_consent ? 'Yes' : 'No'}</b>{s.consent_changed_at ? ` (since ${when(s.consent_changed_at)})` : ''}</p>
           <p>Keeps chats for: <b>{s.retention_months} months</b></p>

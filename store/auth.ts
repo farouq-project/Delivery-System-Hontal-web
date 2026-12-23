@@ -3,6 +3,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { User } from '@/types';
+import { clearQueryClients } from '@/lib/query-clients';
 
 interface AuthState {
   user: User | null;
@@ -24,11 +25,13 @@ export const useAuthStore = create<AuthState>()(
       user: null,
       token: null,
       setAuth: (user, token) => {
+        clearQueryClients(); // a new session starts with no cached data
         localStorage.setItem('hontal_token', token);
         set({ user, token });
       },
       setUser: (user) => set({ user }),
       clearAuth: () => {
+        clearQueryClients(); // the next account must not see this one's data
         localStorage.removeItem('hontal_token');
         localStorage.removeItem('hontal_platform_merchant');
         set({ user: null, token: null });

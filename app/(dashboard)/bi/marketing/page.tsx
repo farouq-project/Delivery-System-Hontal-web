@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { growthApi } from '@/lib/api';
 import { SectionHeader } from '@/components/bi/SectionHeader';
 import { EmptyState }    from '@/components/bi/EmptyState';
+import { WhatsAppAdsSection } from '@/components/bi/WhatsAppAdsSection';
 import { fmtIdr, fmtNum } from '@/components/bi/format';
 import {
   Megaphone, Plus, Pencil, Trash2, X, ChevronDown
@@ -133,6 +134,8 @@ export default function BiMarketingPage() {
           </button>
         )}
       </div>
+
+      <WhatsAppAdsSection />
 
       {/* Aggregate KPIs */}
       <section>

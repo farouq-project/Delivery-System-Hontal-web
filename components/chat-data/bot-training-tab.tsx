@@ -50,7 +50,7 @@ export function BotTrainingTab({ merchantId }: { merchantId: number }) {
       </div>
       {!consent && (
         <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-          The owner has not allowed Hontal to use this business&apos;s chats. Analysis, drafts, evaluation and shadow mode stay closed until they switch it on in Settings → Chat data.
+          The owner has not allowed Hontal to use this business&apos;s chats. Analysis, drafts, evaluation and shadow mode stay closed until they switch it on in WhatsApp → Chat data.
         </p>
       )}
       {error && <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}

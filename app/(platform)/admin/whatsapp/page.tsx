@@ -294,7 +294,7 @@ export default function AdminWhatsAppOnboardingPage() {
         <h1 className="flex items-center gap-2 text-2xl font-bold text-gray-900"><MessageCircle className="h-6 w-6" /> WhatsApp Onboarding</h1>
         <p className="mt-1 text-sm text-gray-500">
           Accounts clients connected through Embedded Signup (“Hubungkan WhatsApp”). Attach each to its merchant; manual connections in a merchant’s
-          Settings → WhatsApp keep working as before.
+          WhatsApp page keep working as before.
         </p>
       </div>
 

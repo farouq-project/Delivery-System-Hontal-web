@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useQuery } from '@tanstack/react-query';
 import { Link2, MapPin, Search } from 'lucide-react';
-import { customersApi, kirimApi, ordersApi } from '@/lib/api';
+import { customersApi, kirimApi, ordersApi, settingsApi } from '@/lib/api';
 import type { Customer } from '@/types';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -15,6 +15,15 @@ const LocationPreview = dynamic(() => import('./location-preview'), {
   ssr: false,
   loading: () => <div className="h-[160px] animate-pulse rounded-md bg-gray-100" />,
 });
+
+/** Straight-line distance in km */
+function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLon = (lon2 - lon1) * Math.PI / 180;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
 
 export interface DeliveryState {
   deliveryType: 'merchant_managed' | 'hontal_kirim';
@@ -50,6 +59,15 @@ export default function DeliverySection({ value, onChange }: Props) {
   const [mapsLink, setMapsLink]     = useState('');
   const [locError, setLocError]     = useState('');
   const [locating, setLocating]     = useState(false);
+  const addressBox = useRef<HTMLTextAreaElement>(null);
+
+  // The address box grows with the text (3 to about 7 lines) instead of keeping a fixed, easily lost height
+  useLayoutEffect(() => {
+    const el = addressBox.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(Math.max(el.scrollHeight + 2, 72), 168)}px`;
+  }, [value.address]);
 
   // Kirim availability — the balance endpoint is not open to every role, so a failure simply
   // hides the Kirim option, the same as on the New Order form.
@@ -69,6 +87,17 @@ export default function DeliverySection({ value, onChange }: Props) {
     enabled: value.deliveryType === 'hontal_kirim',
   });
   const depots: { id: number; name: string; address: string }[] = depotsRes?.data?.data ?? [];
+
+  // Same check as the New Order form: a pin farther from the depot than Settings → Operational →
+  // "Customer–Depot Warning Distance" is probably a wrong address or a wrong pin.
+  const { data: settingsRes } = useQuery({ queryKey: ['settings'], queryFn: settingsApi.get, staleTime: 5 * 60 * 1000 });
+  const depotLat = settingsRes?.data?.data?.depot_latitude ?? null;
+  const depotLng = settingsRes?.data?.data?.depot_longitude ?? null;
+  const depotRadius = settingsRes?.data?.data?.location_validation_radius ?? 30;
+  const farKm = value.coords && depotLat != null && depotLng != null
+    ? Math.round(haversineKm(value.coords.lat, value.coords.lng, Number(depotLat), Number(depotLng)) * 10) / 10
+    : null;
+  const tooFar = farKm != null && farKm > depotRadius;
 
   // Debounced customer lookup. Results are tagged with their query, so a slow response for an
   // older query is never shown against the name currently typed.
@@ -205,9 +234,9 @@ export default function DeliverySection({ value, onChange }: Props) {
       <div className="space-y-1.5">
         <Label htmlFor="d-address">Delivery address <span className="text-red-500">*</span></Label>
         <textarea
-          id="d-address" rows={2} value={value.address}
+          ref={addressBox} id="d-address" rows={3} value={value.address}
           onChange={(e) => onChange({ address: e.target.value, coords: null })}
-          className="flex w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm shadow-sm placeholder:text-gray-400 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-500"
+          className={`block min-h-[72px] w-full resize-none rounded-md border ${tooFar ? 'border-red-500 ring-1 ring-red-300' : 'border-gray-300'} bg-white px-3 py-2 text-sm shadow-sm placeholder:text-gray-400 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-500`}
           placeholder="Street, number, area"
         />
         <div className="flex gap-2">
@@ -221,7 +250,13 @@ export default function DeliverySection({ value, onChange }: Props) {
         </div>
         {value.coords ? (
           <>
-            <p className="text-xs text-green-600">Location set ({value.coords.lat.toFixed(5)}, {value.coords.lng.toFixed(5)}) — check the pin on the map</p>
+            {tooFar ? (
+              <p className="rounded border border-red-300 bg-red-50 px-2 py-1 text-xs font-medium text-red-700">
+                Lokasi ini {farKm} km dari depot (batas {depotRadius} km). Periksa alamat dan pin sebelum menyimpan.
+              </p>
+            ) : (
+              <p className="text-xs text-green-600">Location set ({value.coords.lat.toFixed(5)}, {value.coords.lng.toFixed(5)}){farKm != null ? ` · ${farKm} km from the depot` : ''} — check the pin on the map</p>
+            )}
             <LocationPreview lat={value.coords.lat} lng={value.coords.lng} />
           </>
         ) : (

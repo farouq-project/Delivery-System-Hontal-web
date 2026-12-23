@@ -185,7 +185,7 @@ function ChatOrders() {
 
       {data && !data.enabled && (
         <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          Order via chat is off. The owner can switch it on in Settings → WhatsApp → Order via chat.
+          Order via chat is off. The owner can switch it on in WhatsApp → Chat orders.
         </div>
       )}
 

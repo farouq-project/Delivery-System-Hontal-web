@@ -11,6 +11,7 @@ const id = {
     reports: 'Laporan',
     chat_orders: 'Pesanan Chat',
     chatbot: 'Balasan Chatbot',
+    whatsapp: 'WhatsApp',
     users: 'Pengguna',
     settings: 'Pengaturan',
     bi_overview: 'Ikhtisar Bisnis',

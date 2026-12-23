@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   LayoutDashboard, Users, Truck, PackageOpen,
   Map, Route, LogOut, Menu, Layers, UserCog, X, ClipboardList, Settings,
-  BarChart2, Building2, ShoppingCart, Boxes, HeartHandshake, MessageSquareText, Receipt, Bot
+  BarChart2, Building2, ShoppingCart, Boxes, HeartHandshake, MessageSquareText, Receipt, Bot, MessageCircle
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { cn } from '@/lib/utils';
@@ -73,6 +73,8 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
   const items = [
     ...navItems,
     ...(canManageUsers ? [{ href: '/users',    label: t.nav.users,    icon: UserCog }] : []),
+    // Number, notifications, alerts, chat orders and chat data (the WhatsApp API allows these roles)
+    ...(['merchant_owner', 'developer', 'super_admin'].includes(user?.role ?? '') ? [{ href: '/whatsapp', label: t.nav.whatsapp, icon: MessageCircle }] : []),
     ...(canManageUsers ? [{ href: '/settings', label: t.nav.settings, icon: Settings }] : []),
   ];
 
@@ -126,7 +128,7 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
               onClick={onMobileClose}
               className={cn(
                 'flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors',
-                pathname.startsWith(href)
+                pathname === href || pathname.startsWith(`${href}/`)
                   ? 'bg-blue-600 text-white'
                   : 'text-gray-300 hover:bg-gray-700 hover:text-white'
               )}
@@ -142,7 +144,7 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
               onClick={onMobileClose}
               className={cn(
                 'flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors',
-                pathname.startsWith('/bi')
+                pathname === '/bi' || pathname.startsWith('/bi/')
                   ? 'bg-indigo-600 text-white'
                   : 'text-gray-300 hover:bg-gray-700 hover:text-white'
               )}

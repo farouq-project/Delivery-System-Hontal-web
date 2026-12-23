@@ -1,7 +1,7 @@
 'use client';
 
-import { Suspense } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { Suspense, useEffect } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { useAuthStore } from '@/store/auth';
 import { featuresApi } from '@/lib/api';
@@ -14,8 +14,6 @@ import { ClustersTab } from '@/components/settings/clusters-tab';
 import { TrackingTab } from '@/components/settings/tracking-tab';
 import { NotificationsTab } from '@/components/settings/notifications-tab';
 import { BranchesTab } from '@/components/settings/branches-tab';
-import { WhatsAppTab } from '@/components/settings/whatsapp-tab';
-import { ChatDataTab } from '@/components/settings/chat-data-tab';
 
 const OWNER_ROLES = ['merchant_owner', 'developer', 'super_admin'];
 
@@ -28,10 +26,7 @@ const TABS = [
   { id: 'clusters',      label: 'Clusters' },
   { id: 'tracking',      label: 'Tracking' },
   { id: 'notifications', label: 'Notifications' },
-  { id: 'whatsapp',      label: 'WhatsApp' },
   { id: 'branches',      label: 'Branches' },
-  // The business owner only (the API allows merchant_owner)
-  { id: 'chat-data',     label: 'Chat data', ownerOnly: true },
 ];
 
 export default function SettingsPageWrapper() {
@@ -40,13 +35,18 @@ export default function SettingsPageWrapper() {
 
 function SettingsPage() {
   const user = useAuthStore((s) => s.user);
-  // The open tab lives in the URL (?tab=whatsapp): it survives a refresh and the back button returns to the previous tab.
+  // The open tab lives in the URL (?tab=invoice): it survives a refresh and the back button returns to the previous tab.
   // history.pushState (kept in sync with useSearchParams by Next) rather than router.push, which does nothing when the
   // page was opened with ?tab= already in the URL.
   const requested = useSearchParams().get('tab');
-  const isMerchantOwner = user?.role === 'merchant_owner';
-  const tabs = TABS.filter((t) => !t.ownerOnly || isMerchantOwner);
+  const router = useRouter();
+  const tabs = TABS;
   const activeTab = tabs.some((t) => t.id === requested) ? (requested as string) : 'profile';
+  // WhatsApp and Chat data have their own page now: old links (alerts, bookmarks) go there
+  const moved = requested === 'whatsapp' ? '/whatsapp' : requested === 'chat-data' ? '/whatsapp?tab=chat-data' : null;
+  useEffect(() => {
+    if (moved) router.replace(moved);
+  }, [moved, router]);
   const setActiveTab = (id: string) => {
     if (id !== activeTab) window.history.pushState(null, '', `?tab=${id}`);
   };
@@ -97,9 +97,7 @@ function SettingsPage() {
       case 'clusters':      return <ClustersTab />;
       case 'tracking':      return <TrackingTab />;
       case 'notifications': return <NotificationsTab />;
-      case 'whatsapp':      return <WhatsAppTab />;
       case 'branches':      return <BranchesTab />;
-      case 'chat-data':     return <ChatDataTab />;
       default:              return null;
     }
   };

@@ -1256,6 +1256,8 @@ export interface WaIntakeSettings {
   intake_expire_minutes: number;
   /** The bot starts by itself when nobody took up a customer's message within these minutes; null = off */
   intake_auto_start_minutes: number | null;
+  /** Product answers tell how many are in stock (off: "ready" / "habis" only) */
+  intake_show_stock?: boolean;
   default_texts: { greeting: string; bot_reply: string; cannot_answer: string; change_reply: string };
 }
 
@@ -1788,4 +1790,32 @@ export interface BotTrainingOverview {
   examples_active: number;
   eval_sets: { id: number; name: string; items: number; runs: { id: number; include_drafts: boolean; created_at: string; scores: BotEvalScores }[] }[];
   shadow: BotShadowReport;
+}
+
+// ── Click-to-WhatsApp ads (BI Marketing, counted from the chats) ──────────────
+
+export interface WhatsAppAdRow {
+  key: string | null;
+  source_id: string | null;
+  source_type: string | null;
+  headline: string | null;
+  source_url: string | null;
+  media_type: string | null;
+  chats: number;
+  customers: number;
+  new_customers: number;
+  orders: number;
+  revenue: number;
+  /** % of the ad's chats that led to an order */
+  conversion: number | null;
+  first_at: string;
+  last_at: string;
+}
+
+export interface WhatsAppAdsReport {
+  from: string;
+  to: string;
+  attribution_days: number;
+  totals: { chats: number; customers: number; new_customers: number; orders: number; revenue: number };
+  ads: WhatsAppAdRow[];
 }

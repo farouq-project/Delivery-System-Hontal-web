@@ -651,6 +651,7 @@ export const growthApi = {
 
   // Marketing Campaigns
   listMarketing:    () => api.get('/bi/growth/marketing'),
+  whatsappAds:      (days: number) => api.get('/bi/growth/whatsapp-ads', { params: { days } }),
   createCampaign:   (data: Record<string, unknown>) => api.post('/bi/growth/marketing', data),
   updateCampaign:   (id: number, data: Record<string, unknown>) =>
     api.put(`/bi/growth/marketing/${id}`, data),

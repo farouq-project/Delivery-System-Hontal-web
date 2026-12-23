@@ -10,6 +10,7 @@ const en = {
     reports: 'Reports',
     chat_orders: 'Chat orders',
     chatbot: 'Chatbot replies',
+    whatsapp: 'WhatsApp',
     users: 'Users',
     settings: 'Settings',
     bi_overview: 'BI Overview',

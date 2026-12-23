@@ -76,24 +76,28 @@ function Message({ error, ok }: { error?: string | null; ok?: string | null }) {
   return null;
 }
 
-export function WhatsAppTab() {
+/** The parts of the WhatsApp page (each is a tab there) */
+export type WhatsAppSection = 'connection' | 'notifications' | 'alerts' | 'chat-orders' | 'all';
+
+export function WhatsAppTab({ section = 'all' }: { section?: WhatsAppSection }) {
   const { data, isLoading } = useQuery({
     queryKey: OVERVIEW_KEY,
     queryFn: async () => (await whatsappApi.overview()).data.data as WaOverview,
   });
 
   if (isLoading || !data) return <div className="h-40 bg-gray-100 rounded animate-pulse" />;
+  const show = (s: WhatsAppSection) => section === 'all' || section === s;
 
   return (
     <div className="space-y-6">
-      <NumberCard overview={data} />
-      <NotificationsCard overview={data} />
-      <AlertChannelsCard overview={data} />
-      <UnansweredCard overview={data} />
-      <IntakeCard overview={data} />
-      <AutoReplyCard overview={data} />
-      <TemplatesCard overview={data} />
-      <TestCard overview={data} />
+      {show('connection') && <NumberCard overview={data} />}
+      {show('notifications') && <NotificationsCard overview={data} />}
+      {show('alerts') && <AlertChannelsCard overview={data} />}
+      {show('alerts') && <UnansweredCard overview={data} />}
+      {show('chat-orders') && <IntakeCard overview={data} />}
+      {show('chat-orders') && <AutoReplyCard overview={data} />}
+      {show('notifications') && <TemplatesCard overview={data} />}
+      {show('connection') && <TestCard overview={data} />}
     </div>
   );
 }
@@ -502,6 +506,7 @@ function IntakeCard({ overview }: { overview: WaOverview }) {
     intake_expire_minutes: i?.intake_expire_minutes ?? 360,
     intake_auto_start: !!i?.intake_auto_start_minutes,
     intake_auto_start_minutes: i?.intake_auto_start_minutes ?? 5,
+    intake_show_stock: i?.intake_show_stock ?? false,
   });
   const [note, setNote] = useState<{ error?: string | null; ok?: string | null }>({});
   const save = useMutation({
@@ -523,6 +528,7 @@ function IntakeCard({ overview }: { overview: WaOverview }) {
       intake_remind_minutes: Number(form.intake_remind_minutes),
       intake_expire_minutes: Number(form.intake_expire_minutes),
       intake_auto_start_minutes: form.intake_auto_start ? Number(form.intake_auto_start_minutes) : null,
+      intake_show_stock: form.intake_show_stock,
     }),
     onSuccess: (res) => {
       qc.setQueryData(OVERVIEW_KEY, res.data.data);
@@ -583,6 +589,8 @@ function IntakeCard({ overview }: { overview: WaOverview }) {
                     </div>
                   )}
                 </div>
+                <Toggle checked={form.intake_show_stock} onChange={(v) => setForm({ ...form, intake_show_stock: v })} label="Show stock numbers in product answers"
+                  sub="Off: the bot says “ready” or “habis” only. On: it also tells how many are left (“stok 12 tray”). Needs Inventory." />
               </div>
 
               <div className="space-y-2">

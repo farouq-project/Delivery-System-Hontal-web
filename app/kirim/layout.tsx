@@ -3,9 +3,10 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/store/auth';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { makeQueryClient } from '@/lib/query-clients';
 
-const queryClient = new QueryClient({
+const queryClient = makeQueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: 1 } },
 });
 
