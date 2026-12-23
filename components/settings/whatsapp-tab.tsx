@@ -8,6 +8,7 @@ import { disablePush, enablePush, pushState, type PushState } from '@/lib/push';
 import { formatInZone, getErrorMessage, zoneLabel } from '@/lib/utils';
 import type { WaAttentionRow, WaEvent, WaOverview, WaSettings, WaTemplateCopyResult, WaTemplateRow } from '@/types';
 import { WhatsAppSignupButton } from '@/components/settings/whatsapp-signup-button';
+import { MetaStatusPanel } from '@/components/whatsapp/meta-status';
 import { useLocaleStore } from '@/store/locale';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -128,6 +129,7 @@ function NumberCard({ overview }: { overview: WaOverview }) {
   });
   const refresh = useMutation({ mutationFn: whatsappApi.refresh, onSuccess: done('Connection is working.'), onError: failed });
   const disconnect = useMutation({ mutationFn: whatsappApi.disconnect, onSuccess: done('Disconnected. Nothing will be sent.'), onError: failed });
+  const metaCheck = useMutation({ mutationFn: whatsappApi.metaCheck, onSuccess: done('Checked with Meta.'), onError: failed });
 
   return (
     <Card>
@@ -157,6 +159,9 @@ function NumberCard({ overview }: { overview: WaOverview }) {
             )}
             {account.last_error && <p className="w-full text-xs text-red-600">{account.last_error}</p>}
           </div>
+        )}
+        {account && (account.status === 'active' || account.status === 'error') && (
+          <MetaStatusPanel meta={account.meta} compact checking={metaCheck.isPending} onCheck={() => { setNote({}); metaCheck.mutate(); }} />
         )}
         {account && <SetupChecklist overview={overview} />}
 

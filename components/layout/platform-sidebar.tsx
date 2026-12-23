@@ -11,6 +11,7 @@ import {
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/store/auth';
 import { authApi } from '@/lib/api';
+import { AlertBell } from '@/components/alerts/alert-bell';
 
 const platformNav = [
   { href: '/admin',               label: 'Dashboard',       icon: LayoutDashboard, exact: true },
@@ -70,6 +71,12 @@ export function PlatformSidebar({ mobileOpen, onCloseMobile }: PlatformSidebarPr
           <div className="min-w-0">
             <h1 className="font-bold text-lg text-emerald-400 leading-tight">Hontal Platform</h1>
             <p className="text-xs text-gray-400 mt-0.5">Super Admin Console</p>
+          </div>
+        )}
+        {(isMobile || !collapsed) && (
+          <div className="ml-auto mr-2">
+            {/* Meta notices about clients' WhatsApp numbers (blocks, recoveries) */}
+            <AlertBell />
           </div>
         )}
         {isMobile ? (

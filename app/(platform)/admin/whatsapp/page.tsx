@@ -6,6 +6,7 @@ import { MessageCircle, RefreshCw, Search } from 'lucide-react';
 import { adminWhatsappApi } from '@/lib/api';
 import { getErrorMessage } from '@/lib/utils';
 import { WhatsAppSignupButton } from '@/components/settings/whatsapp-signup-button';
+import { MetaNumbersCard } from '@/components/whatsapp/meta-numbers-card';
 import type { WaOnboardingOverview, WaOnboardingRow, WaTemplateCopyResult } from '@/types';
 
 const KEY = ['admin-whatsapp-onboarding'];
@@ -84,7 +85,7 @@ function MetaCard({ data }: { data: WaOnboardingOverview }) {
       </div>
       <div className="rounded-lg bg-gray-50 p-3 text-xs text-gray-600">
         <p>Webhook (App Dashboard → WhatsApp → Configuration): <code>{m.webhook_url}</code></p>
-        <p className="mt-1">Subscribe the fields: {m.webhook_fields.map((f) => <code key={f} className="mr-1.5">{f}</code>)}</p>
+        <p className="mt-1">Subscribe the fields: {m.webhook_fields.map((f) => <code key={f} className="mr-1.5 break-all">{f}</code>)}</p>
       </div>
     </section>
   );
@@ -296,6 +297,8 @@ export default function AdminWhatsAppOnboardingPage() {
           Settings → WhatsApp keep working as before.
         </p>
       </div>
+
+      <MetaNumbersCard data={data} />
 
       <MetaCard data={data} />
 

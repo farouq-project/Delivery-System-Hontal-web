@@ -553,6 +553,7 @@ export const whatsappApi = {
   connect:        (data: { phone_number_id: string; waba_id?: string | null; access_token?: string; app_secret?: string }) =>
     api.post('/whatsapp/account', data),
   refresh:        () => api.post('/whatsapp/account/refresh'),
+  metaCheck:      () => api.post('/whatsapp/account/meta-check'),
   disconnect:     () => api.delete('/whatsapp/account'),
   test:           (data: { to: string; template_id?: number | null }) => api.post('/whatsapp/test', data),
   templates:      () => api.get('/whatsapp/templates'),
@@ -785,6 +786,7 @@ export const businessPageApi = {
 // Hontal admin: WhatsApp accounts shared through Embedded Signup, and Hontal's Meta app
 export const adminWhatsappApi = {
   overview:      () => api.get('/admin/whatsapp/onboarding'),
+  metaCheck:     (accountId: number) => api.post(`/admin/whatsapp/accounts/${accountId}/meta-check`),
   saveMeta:      (data: Record<string, unknown>) => api.put('/admin/whatsapp/onboarding/meta', data),
   discover:      () => api.post('/admin/whatsapp/onboarding/discover'),
   refresh:       (id: number) => api.post(`/admin/whatsapp/onboarding/${id}/refresh`),

@@ -1032,6 +1032,58 @@ export interface WaAccountInfo {
   subscribed_apps: string[] | null;
   subscription_error: string | null;
   checked_at: string | null;
+  /** What Meta last said about the number (the merchant sees blocks and warnings only) */
+  meta?: WaMetaSummary | null;
+}
+
+export type WaMetaLevel = 'ok' | 'info' | 'warning' | 'critical';
+
+export interface WaMetaProblem {
+  key: string;
+  level: WaMetaLevel;
+  title: string;
+  detail: string | null;
+  action: string | null;
+}
+
+export interface WaMetaSummary {
+  level: WaMetaLevel | null;
+  checked_at: string | null;
+  problems: WaMetaProblem[];
+  number_status: string | null;
+  name_status: string | null;
+  quality: string | null;
+  review: string | null;
+  can_send: string | null;
+  /** Hontal still says "connection ended" while Meta says the number is connected: "Check with Meta" fixes it */
+  stale_disconnect: boolean;
+  review_url: string;
+}
+
+export interface WaMetaEventRow {
+  id: number;
+  merchant_id: number | null;
+  merchant: string | null;
+  wa_account_id: number | null;
+  source: string;
+  event: string;
+  level: WaMetaLevel;
+  title: string;
+  detail: string | null;
+  resolved_at: string | null;
+  created_at: string;
+}
+
+export interface WaNumberRow {
+  id: number;
+  merchant: { id: number; name: string | null };
+  display_phone_number: string | null;
+  verified_name: string | null;
+  connection_type: string;
+  status: string;
+  last_error: string | null;
+  last_webhook_at: string | null;
+  meta: WaMetaSummary | null;
 }
 
 export interface WaOverview {
@@ -1163,6 +1215,10 @@ export interface WaOnboardingOverview {
   };
   onboardings: WaOnboardingRow[];
   merchants: { id: number; name: string; account: { display_phone_number: string | null; connection_type: string } | null }[];
+  numbers: WaNumberRow[];
+  meta_events: WaMetaEventRow[];
+  /** Optional webhook fields with more account notices */
+  meta_fields: string[];
 }
 
 export interface WaIntakeSettings {
