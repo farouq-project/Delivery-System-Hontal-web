@@ -175,6 +175,13 @@ function OnboardingCard({ row, merchants }: { row: WaOnboardingRow; merchants: W
         </div>
       </div>
 
+      {row.status === 'removed' && row.merchant && (
+        <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+          Meta ended this connection{row.removed_reason ? ` (${row.removed_reason})` : ''}{row.last_event === 'ACCOUNT_RECONNECTED' ? ' and later reconnected it' : ''}.
+          {' '}Press Refresh: when Meta reports the number as connected, it is attached to {row.merchant.name} again — nothing is sent and no setting changes.
+        </p>
+      )}
+
       {(row.status === 'detected' || row.status === 'attached') && (
         <form className="grid gap-3 rounded-lg bg-gray-50 p-4 md:grid-cols-4" onSubmit={(e) => { e.preventDefault(); setNote({}); attach.mutate(); }}>
           <label className="flex flex-col gap-1 text-sm md:col-span-2">
@@ -277,7 +284,8 @@ export default function AdminWhatsAppOnboardingPage() {
 
   if (isLoading) return <div className="h-40 animate-pulse rounded-xl bg-gray-100" />;
   if (error || !data) return <p className="text-red-600">{getErrorMessage(error) ?? 'Could not load.'}</p>;
-  const rows = data.onboardings.filter((r) => showAll || r.status === 'detected' || r.status === 'attached');
+  // Every account a client shared stays listed (also when Meta ended and restored the connection); only ignored ones hide
+  const rows = data.onboardings.filter((r) => showAll || r.status !== 'ignored');
 
   return (
     <div className="flex flex-col gap-6">
@@ -303,7 +311,7 @@ export default function AdminWhatsAppOnboardingPage() {
             <Search className="h-4 w-4" /> {discover.isPending ? 'Looking…' : 'Find shared accounts'}
           </button>
           <label className="ml-auto flex items-center gap-2 text-sm text-gray-600">
-            <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Show removed and ignored
+            <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Show ignored
           </label>
         </div>
         <Note {...note} />
