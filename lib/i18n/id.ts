@@ -3,7 +3,7 @@ const id = {
   nav: {
     dashboard: 'Beranda',
     customers: 'Pelanggan',
-    drivers: 'Pengemudi',
+    drivers: 'Driver',
     orders: 'Pesanan',
     dispatch: 'Pengiriman',
     klotter: 'Klotter',
