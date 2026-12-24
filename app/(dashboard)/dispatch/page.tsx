@@ -6,12 +6,13 @@ import { routesApi, driversApi, ordersApi, authApi } from '@/lib/api';
 import { Route, Driver, DeliveryOrder } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { STATUS_COLORS, VIP_COLORS, formatTime, localDateString } from '@/lib/utils';
+import { STATUS_COLORS, VIP_COLORS, formatKm, formatTime, localDateString } from '@/lib/utils';
 import { Loader2, Trash2, RotateCcw, X, Lock, Unlock, Play, RefreshCw, Zap, TrendingDown, BarChart2, HelpCircle } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useAuthStore } from '@/store/auth';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useT } from '@/hooks/use-t';
+import { useLocaleStore } from '@/store/locale';
 import { fmt } from '@/lib/i18n';
 
 const DispatchBoard = dynamic(() => import('./dispatch-board'), { ssr: false });
@@ -19,6 +20,7 @@ const DispatchBoard = dynamic(() => import('./dispatch-board'), { ssr: false });
 export default function DispatchPage() {
   const qc = useQueryClient();
   const tAll = useT();
+  const locale = useLocaleStore((s) => s.locale);
   const { user: authUser, setUser } = useAuthStore();
 
   // ── All state declarations MUST come before any early return ──────────────
@@ -316,7 +318,7 @@ export default function DispatchPage() {
             {todayRoute.optimization_saving_m !== null && todayRoute.optimization_saving_m > 0 && (
               <div className="flex items-center gap-1 text-green-700">
                 <TrendingDown className="h-3.5 w-3.5" />
-                <span>{fmt(t.saved, { km: (todayRoute.optimization_saving_m / 1000).toFixed(1) })}</span>
+                <span>{fmt(t.saved, { km: formatKm(todayRoute.optimization_saving_m, locale) })}</span>
               </div>
             )}
             {todayRoute.batch_count > 1 && (

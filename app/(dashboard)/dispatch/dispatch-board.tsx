@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { routesApi } from '@/lib/api';
 import { Route, RouteAssignment, RouteStop } from '@/types';
-import { STATUS_COLORS, DRIVER_STATUS_COLORS, formatInZone, formatTime, isGpsStale, VIP_COLORS, getErrorMessage } from '@/lib/utils';
+import { STATUS_COLORS, DRIVER_STATUS_COLORS, formatInZone, formatKm, formatTime, isGpsStale, VIP_COLORS, getErrorMessage } from '@/lib/utils';
 import { Lock, Trash2, X } from 'lucide-react';
 import { useT } from '@/hooks/use-t';
 import { useLocaleStore } from '@/store/locale';
@@ -105,7 +105,7 @@ function AssignmentColumn({ assignment, isLocked, onRemove, onToggleLock }: Colu
         <div className="flex gap-3 mt-2 text-xs text-gray-500">
           <span>{fmt(t.stops, { n: stops.length })}</span>
           <span>{fmt(t.done, { n: delivered })}</span>
-          <span>{((assignment.total_distance_m ?? 0) / 1000).toFixed(1)} km</span>
+          <span>{formatKm(assignment.total_distance_m ?? 0, locale)} km</span>
         </div>
         <div className="mt-1.5 h-1.5 bg-gray-200 rounded-full">
           <div

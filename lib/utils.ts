@@ -104,6 +104,11 @@ export function zoneLabel(timeZone = 'Asia/Jakarta'): string {
   }
 }
 
+/** Kilometres with one decimal in the chosen language: 15100 m → "15,1" (id) or "15.1" (en) */
+export function formatKm(meters: number, locale: 'en' | 'id' = 'en'): string {
+  return new Intl.NumberFormat(locale === 'id' ? 'id-ID' : 'en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(meters / 1000);
+}
+
 /** A driver's GPS counts as off after this long without a position (the API's whatsapp.position_max_age_minutes). */
 export const GPS_STALE_MINUTES = 15;
 

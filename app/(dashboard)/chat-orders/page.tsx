@@ -83,6 +83,18 @@ function waited(t: T, since: string, now: number): string {
   return min < 60 ? fmt(t.minutes, { m: min }) : fmt(t.hoursMinutes, { h: Math.floor(min / 60), m: min % 60 });
 }
 
+/** WhatsApp's *bold*: shown in bold without the asterisks; the stored message is not changed.
+ * As in WhatsApp, the asterisks must touch the text (*Total* is bold, "2 * 3" is not). */
+function WaText({ text }: { text: string | null }) {
+  if (!text) return null;
+  return (
+    <>
+      {text.split(/(\*[^*\n]+\*)/g).map((part, i) =>
+        /^\*[^*\s](?:[^*\n]*[^*\s])?\*$/.test(part) ? <strong key={i} className="font-semibold">{part.slice(1, -1)}</strong> : part)}
+    </>
+  );
+}
+
 function MessageBody({ m }: { m: WaChatMessage }) {
   if (m.deleted) {
     return <span className="italic text-gray-400">{m.body}</span>;
@@ -92,7 +104,7 @@ function MessageBody({ m }: { m: WaChatMessage }) {
       {m.has_media && <MediaThumb messageId={m.id} />}
       {m.location
         ? <a className="text-blue-600 hover:underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps?q=${m.location.latitude},${m.location.longitude}`}>{m.body}</a>
-        : m.body}
+        : <WaText text={m.body} />}
     </>
   );
 }
@@ -540,7 +552,7 @@ function RecentChats({ onStarted }: { onStarted: (id: string) => void }) {
                   {c.messages.map((m) => (
                     <li key={m.id} className="text-xs text-gray-600 truncate">
                       <span className="text-gray-400">{m.direction === 'inbound' ? t.customer : m.event === 'intake_bot' ? t.bot : NOTIFICATIONS.includes(m.event ?? '') ? t.notification : t.admin} · {formatInZone(m.created_at, tz, locale)}:</span>{' '}
-                      {m.deleted ? <span className="italic text-gray-400">{m.body}</span> : m.body}
+                      {m.deleted ? <span className="italic text-gray-400">{m.body}</span> : <WaText text={m.body} />}
                     </li>
                   ))}
                   {c.messages.length === 0 && <li className="text-xs text-gray-400">{t.noMessages}</li>}
