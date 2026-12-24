@@ -59,15 +59,16 @@ export function formatDate(date: string | null | undefined, fmt = 'dd MMM yyyy')
  * "06 Dec 22:13" in a given IANA time zone (e.g. the merchant's), whatever the browser's zone is.
  * API times are ISO strings with an offset, so they are exact instants.
  */
-export function formatInZone(value: string | null | undefined, timeZone = 'Asia/Jakarta'): string {
+export function formatInZone(value: string | null | undefined, timeZone = 'Asia/Jakarta', locale: 'en' | 'id' = 'en'): string {
   if (!value) return '-';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   try {
-    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat(locale === 'id' ? 'id-ID' : 'en-GB', {
       timeZone, day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
     }).formatToParts(date).map((p) => [p.type, p.value]));
-    return `${parts.day} ${parts.month} ${parts.hour}:${parts.minute}`;
+    // Indonesian writes the time with a dot: "24 Des 08.13"
+    return `${parts.day} ${parts.month.replace('.', '')} ${parts.hour}${locale === 'id' ? '.' : ':'}${parts.minute}`;
   } catch {
     return format(date, 'dd MMM HH:mm'); // unknown zone name: browser time
   }
@@ -78,13 +79,13 @@ export function formatInZone(value: string | null | undefined, timeZone = 'Asia/
  * A plain 'YYYY-MM-DD' is already a calendar date and is shown as is; an ISO timestamp (Laravel's
  * date cast sends 30 Nov in Jakarta as 2026-11-29T17:00:00Z) is converted to that zone first.
  */
-export function formatDateInZone(value: string | null | undefined, timeZone = 'Asia/Jakarta'): string {
+export function formatDateInZone(value: string | null | undefined, timeZone = 'Asia/Jakarta', locale: 'en' | 'id' = 'en'): string {
   if (!value) return '-';
   const plain = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   const date = plain ? new Date(Date.UTC(+plain[1], +plain[2] - 1, +plain[3], 12)) : new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   try {
-    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat(locale === 'id' ? 'id-ID' : 'en-GB', {
       timeZone: plain ? 'UTC' : timeZone, day: '2-digit', month: 'short', year: 'numeric',
     }).formatToParts(date).map((p) => [p.type, p.value]));
     return `${parts.day} ${parts.month} ${parts.year}`;

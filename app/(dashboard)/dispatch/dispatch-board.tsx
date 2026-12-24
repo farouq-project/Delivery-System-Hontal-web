@@ -6,6 +6,9 @@ import { routesApi } from '@/lib/api';
 import { Route, RouteAssignment, RouteStop } from '@/types';
 import { STATUS_COLORS, DRIVER_STATUS_COLORS, formatInZone, formatTime, isGpsStale, VIP_COLORS, getErrorMessage } from '@/lib/utils';
 import { Lock, Trash2, X } from 'lucide-react';
+import { useT } from '@/hooks/use-t';
+import { useLocaleStore } from '@/store/locale';
+import { fmt } from '@/lib/i18n';
 
 interface Props { route: Route; }
 
@@ -18,6 +21,7 @@ type DriverAssignment = RouteAssignment & { driver: NonNullable<RouteAssignment[
 export default function DispatchBoard({ route }: Props) {
   const qc = useQueryClient();
   const isLocked = !!route.locked_at;
+  const t = useT().dispatchBoard;
   const [notice, setNotice] = useState<string | null>(null);
 
   const removeStop = useMutation({
@@ -40,14 +44,14 @@ export default function DispatchBoard({ route }: Props) {
       {notice && (
         <div className="mx-3 mt-2 flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-800">
           <span className="flex-1">{notice}</span>
-          <button onClick={() => setNotice(null)} className="text-amber-500 hover:text-amber-700" aria-label="Dismiss">
+          <button onClick={() => setNotice(null)} className="text-amber-500 hover:text-amber-700" aria-label={t.dismiss}>
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
       )}
       <div className="flex-1 min-h-0 flex overflow-x-auto overscroll-x-contain p-2 sm:p-4">
         {assignments.length === 0 && (
-          <p className="m-auto text-sm text-gray-400">No drivers assigned yet.</p>
+          <p className="m-auto text-sm text-gray-400">{t.noDrivers}</p>
         )}
         {assignments.map((assignment) => (
           <AssignmentColumn
@@ -77,28 +81,30 @@ function AssignmentColumn({ assignment, isLocked, onRemove, onToggleLock }: Colu
   const [shownAt] = useState(() => Date.now());
   const open = stops.some((s) => s.order && ['assigned', 'in_progress'].includes(s.order.status));
   const gpsOff = open && isGpsStale(assignment.driver.last_seen, shownAt);
+  const t = useT().dispatchBoard;
+  const locale = useLocaleStore((s) => s.locale);
 
   return (
     <div className="w-[82vw] max-w-80 sm:w-80 flex-shrink-0 bg-gray-50 rounded-lg border mx-1.5 sm:mx-2 flex flex-col max-h-full min-h-0">
       {/* Column header */}
       <div className="p-3 border-b bg-white rounded-t-lg">
-        <div className="flex justify-between items-start">
-          <div>
+        <div className="flex justify-between items-start gap-2">
+          <div className="min-w-0">
             <h3 className="font-semibold text-sm">{assignment.driver.driver_name}</h3>
-            <p className="text-xs text-gray-400">Driver #{assignment.driver.id}</p>
+            <p className="text-xs text-gray-400">{fmt(t.driverNo, { id: assignment.driver.id })}</p>
           </div>
-          <span className={`text-xs px-2 py-0.5 rounded-full ${DRIVER_STATUS_COLORS[assignment.driver.status] ?? 'bg-gray-100 text-gray-500'}`}>
-            {assignment.driver.status.replace('_', ' ')}
+          <span className={`shrink-0 whitespace-nowrap text-xs px-2 py-0.5 rounded-full ${DRIVER_STATUS_COLORS[assignment.driver.status] ?? 'bg-gray-100 text-gray-500'}`}>
+            {(t.driverStatus as Record<string, string>)[assignment.driver.status] ?? assignment.driver.status.replace('_', ' ')}
           </span>
         </div>
         {gpsOff && (
           <p className="mt-1.5 rounded bg-amber-50 border border-amber-200 px-2 py-1 text-[11px] text-amber-800">
-            GPS off{assignment.driver.last_seen ? ` since ${formatInZone(assignment.driver.last_seen)}` : ''} — “arriving soon” can’t be sent
+            {assignment.driver.last_seen ? fmt(t.gpsOffSince, { time: formatInZone(assignment.driver.last_seen, undefined, locale) }) : t.gpsOff}{t.gpsOffTail}
           </p>
         )}
         <div className="flex gap-3 mt-2 text-xs text-gray-500">
-          <span>{stops.length} stops</span>
-          <span>{delivered} done</span>
+          <span>{fmt(t.stops, { n: stops.length })}</span>
+          <span>{fmt(t.done, { n: delivered })}</span>
           <span>{((assignment.total_distance_m ?? 0) / 1000).toFixed(1)} km</span>
         </div>
         <div className="mt-1.5 h-1.5 bg-gray-200 rounded-full">
@@ -128,6 +134,7 @@ interface StopCardProps {
 
 function StopCard({ stop, isLocked, onRemove, onToggleLock }: StopCardProps) {
   const order = stop.order;
+  const t = useT().dispatchBoard;
 
   return (
     <div className={`bg-white rounded border p-2.5 text-xs ${stop.is_locked ? 'border-orange-300 bg-orange-50' : 'border-gray-200'}`}>
@@ -137,8 +144,8 @@ function StopCard({ stop, isLocked, onRemove, onToggleLock }: StopCardProps) {
         <div className="flex-1 min-w-0">
           <div className="flex justify-between items-center mb-1">
             <span className="font-bold text-gray-700">#{stop.stop_sequence}</span>
-            <span className={`px-1.5 py-0.5 rounded-full ${STATUS_COLORS[order?.status ?? 'pending']}`}>
-              {order?.status?.replace('_', ' ')}
+            <span className={`whitespace-nowrap px-1.5 py-0.5 rounded-full ${STATUS_COLORS[order?.status ?? 'pending']}`}>
+              {order?.status ? ((t.orderStatus as Record<string, string>)[order.status] ?? order.status.replace('_', ' ')) : ''}
             </span>
           </div>
           <p className="font-medium truncate">{order?.customer_name}</p>
@@ -148,14 +155,13 @@ function StopCard({ stop, isLocked, onRemove, onToggleLock }: StopCardProps) {
               ⏰ {formatTime(order.requested_delivery_start)}–{formatTime(order.requested_delivery_end)}
             </p>
           )}
-          <div className="flex justify-between items-center mt-1.5">
-            {order?.customer && (
+          {order?.customer && (
+            <div className="mt-1.5">
               <span className={`px-1.5 py-0.5 rounded-full ${VIP_COLORS[order.customer.vip_level ?? 'standard']}`}>
                 {order.customer.vip_level}
               </span>
-            )}
-            <span className="text-gray-400 ml-auto">Score: {Math.round(stop.total_score)}</span>
-          </div>
+            </div>
+          )}
         </div>
 
         {!isLocked && (
@@ -163,14 +169,16 @@ function StopCard({ stop, isLocked, onRemove, onToggleLock }: StopCardProps) {
             <button
               className={stop.is_locked ? 'text-orange-400 hover:text-orange-600' : 'text-gray-300 hover:text-orange-400'}
               onClick={() => onToggleLock(stop.id, !stop.is_locked)}
-              title={stop.is_locked ? 'Unlock stop' : 'Lock stop position'}
+              title={stop.is_locked ? t.unlockStop : t.lockStop}
+              aria-label={stop.is_locked ? t.unlockStop : t.lockStop}
             >
               <Lock className="h-3.5 w-3.5" />
             </button>
             <button
               className="text-gray-300 hover:text-red-500"
-              onClick={() => { if (confirm('Remove this stop?')) onRemove(stop.id); }}
-              title="Remove stop"
+              onClick={() => { if (confirm(t.removeStopConfirm)) onRemove(stop.id); }}
+              title={t.removeStop}
+              aria-label={t.removeStop}
             >
               <Trash2 className="h-3.5 w-3.5" />
             </button>

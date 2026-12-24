@@ -5,6 +5,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { driverApi } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Camera, CheckCircle } from 'lucide-react';
+import { useT } from '@/hooks/use-t';
 
 interface Props { stopId: number; onClose: () => void; }
 
@@ -41,6 +42,7 @@ function toJpeg(file: File): Promise<File> {
 
 export default function DeliverModal({ stopId, onClose }: Props) {
   const qc = useQueryClient();
+  const t = useT().driverApp;
   const [photo, setPhoto]   = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [notes, setNotes]   = useState('');
@@ -80,7 +82,7 @@ export default function DeliverModal({ stopId, onClose }: Props) {
   return (
     <div className="fixed inset-0 bg-black/50 flex items-end z-50">
       <div className="w-full bg-white rounded-t-2xl p-6">
-        <h3 className="font-bold text-lg mb-4">Confirm Delivery</h3>
+        <h3 className="font-bold text-lg mb-4">{t.deliverTitle}</h3>
 
         <div
           className="border-2 border-dashed border-gray-300 rounded-xl p-6 mb-4 text-center cursor-pointer hover:bg-gray-50"
@@ -91,8 +93,8 @@ export default function DeliverModal({ stopId, onClose }: Props) {
           ) : (
             <div>
               <Camera className="h-10 w-10 mx-auto mb-2 text-gray-300" />
-              <p className="text-sm text-gray-400">Tap to take proof-of-delivery photo</p>
-              <p className="text-xs text-gray-300">(Optional but recommended)</p>
+              <p className="text-sm text-gray-400">{t.photoTap}</p>
+              <p className="text-xs text-gray-300">{t.photoOptional}</p>
             </div>
           )}
           <input
@@ -107,19 +109,19 @@ export default function DeliverModal({ stopId, onClose }: Props) {
 
         <input
           type="text"
-          placeholder="Notes (optional)..."
+          placeholder={t.notes}
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
           className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm mb-4 focus:outline-none focus:ring-1 focus:ring-blue-500"
         />
 
         {mutation.isError && (
-          <p className="text-xs text-red-500 mb-2">Failed to record delivery. Try again.</p>
+          <p className="text-xs text-red-500 mb-2">{t.saveError}</p>
         )}
 
         <div className="flex gap-3">
           <Button variant="outline" className="flex-1" onClick={onClose} disabled={mutation.isPending}>
-            Cancel
+            {t.cancel}
           </Button>
           <Button
             className="flex-1 bg-green-500 hover:bg-green-600"
@@ -127,7 +129,7 @@ export default function DeliverModal({ stopId, onClose }: Props) {
             disabled={mutation.isPending}
           >
             <CheckCircle className="h-4 w-4" />
-            {mutation.isPending ? 'Submitting...' : 'Mark Delivered'}
+            {mutation.isPending ? t.submitting : t.markDelivered}
           </Button>
         </div>
       </div>

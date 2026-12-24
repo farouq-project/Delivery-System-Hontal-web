@@ -5,6 +5,8 @@ import { MessageCircle, RefreshCw } from 'lucide-react';
 import { crmApi } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import type { CustomerHabit, CustomerHabitsResponse, HabitCategory, HabitStatus } from '@/types';
+import { useT } from '@/hooks/use-t';
+import { fmt, getTranslations, type Locale } from '@/lib/i18n';
 
 const QUERY_KEY = ['crm', 'customer-habits'];
 
@@ -19,6 +21,7 @@ export function useCustomerHabits() {
 /** The API caches the numbers for 10 minutes; this asks it to recompute now. */
 export function RefreshButton({ generatedAt }: { generatedAt?: string }) {
   const qc = useQueryClient();
+  const t = useT().followUp;
   const refresh = useMutation({
     mutationFn: async () => (await crmApi.customerHabits(true)).data.data as CustomerHabitsResponse,
     onSuccess: (data) => qc.setQueryData(QUERY_KEY, data),
@@ -28,7 +31,7 @@ export function RefreshButton({ generatedAt }: { generatedAt?: string }) {
     <div className="flex items-center gap-2 text-xs text-gray-400">
       {generatedAt && (
         <span>
-          Updated {new Date(generatedAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
+          {fmt(t.updated, { time: new Date(generatedAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) })}
         </span>
       )}
       <button
@@ -37,7 +40,7 @@ export function RefreshButton({ generatedAt }: { generatedAt?: string }) {
         className="inline-flex items-center gap-1 rounded-md border bg-white px-2 py-1 text-gray-600 hover:bg-gray-50 disabled:opacity-50"
       >
         <RefreshCw className={cn('h-3.5 w-3.5', refresh.isPending && 'animate-spin')} />
-        Refresh
+        {t.refresh}
       </button>
     </div>
   );
@@ -88,18 +91,19 @@ export function isoWeekday(iso: string): number {
   return d === 0 ? 7 : d;
 }
 
-export function formatDay(iso: string | null, withWeekday = true): string {
+export function formatDay(iso: string | null, withWeekday = true, locale: Locale = 'en'): string {
   if (!iso) return '—';
-  return new Date(toUtc(iso)).toLocaleDateString('en-GB', {
+  return new Date(toUtc(iso)).toLocaleDateString(locale === 'id' ? 'id-ID' : 'en-GB', {
     timeZone: 'UTC', day: 'numeric', month: 'short', ...(withWeekday ? { weekday: 'short' } : {}),
   });
 }
 
-export function relativeDays(days: number): string {
-  if (days === 0) return 'today';
-  if (days === 1) return 'tomorrow';
-  if (days === -1) return 'yesterday';
-  return days > 0 ? `in ${days} days` : `${-days} days ago`;
+export function relativeDays(days: number, locale: Locale = 'en'): string {
+  const t = getTranslations(locale).followUp;
+  if (days === 0) return t.today;
+  if (days === 1) return t.tomorrow;
+  if (days === -1) return t.yesterday;
+  return days > 0 ? fmt(t.inDays, { n: days }) : fmt(t.daysAgo, { n: -days });
 }
 
 // ── Small pieces ─────────────────────────────────────────────────────────────
@@ -115,9 +119,10 @@ export function CategoryBadge({ category }: { category: HabitCategory }) {
 
 export function StatusBadge({ status }: { status: HabitStatus }) {
   const meta = STATUS_META[status];
+  const t = useT().followUp;
   return (
-    <span className={cn('inline-block rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap', meta.className)} title={meta.hint}>
-      {meta.label}
+    <span className={cn('inline-block rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap', meta.className)} title={t.statusHint[status] ?? meta.hint}>
+      {t.status[status] ?? meta.label}
     </span>
   );
 }
@@ -164,6 +169,7 @@ export function ProductList({ products }: { products: CustomerHabit['top_product
 
 /** wa.me link; Indonesian numbers starting with 0 or 8 get the 62 country code. */
 export function WhatsAppLink({ phone }: { phone: string | null }) {
+  const t = useT().followUp;
   const digits = (phone ?? '').replace(/\D/g, '');
   if (digits.length < 8) return null;
   const intl = digits.startsWith('0') ? `62${digits.slice(1)}` : digits.startsWith('8') ? `62${digits}` : digits;
@@ -175,7 +181,7 @@ export function WhatsAppLink({ phone }: { phone: string | null }) {
       className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-green-700 hover:bg-green-50"
       title={`WhatsApp ${phone}`}
     >
-      <MessageCircle className="h-3.5 w-3.5" /> Chat
+      <MessageCircle className="h-3.5 w-3.5" /> {t.chat}
     </a>
   );
 }

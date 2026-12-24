@@ -7,11 +7,13 @@ import { cn } from '@/lib/utils';
 import { fmtIdr, fmtNum } from '@/components/bi/format';
 import type { CustomerHabit, HabitCategory, HabitStatus } from '@/types';
 import {
-  CATEGORY_META, CATEGORY_ORDER, STATUS_META, STATUS_ORDER, WEEKDAYS_LONG,
+  CATEGORY_META, CATEGORY_ORDER, STATUS_ORDER, WEEKDAYS_LONG,
   CategoryBadge, ProductList, RefreshButton, StatusBadge, UsualDays, WeekdayBars, WhatsAppLink,
   daysBetween, followUpRank, formatDay, relativeDays, useCustomerHabits,
 } from '@/components/crm/habits';
 import { FollowUpToday } from '@/components/crm/FollowUpToday';
+import { useT } from '@/hooks/use-t';
+import { fmt } from '@/lib/i18n';
 
 const PAGE_SIZE = 50;
 
@@ -19,6 +21,7 @@ type SortKey = 'priority' | 'name' | 'last' | 'gap' | 'next' | 'orders' | 'value
 
 export default function CustomerHabitsPage() {
   const { data, isLoading, error } = useCustomerHabits();
+  const t = useT().followUp;
 
   const [search, setSearch]     = useState('');
   const [status, setStatus]     = useState<HabitStatus | ''>('');
@@ -70,8 +73,8 @@ export default function CustomerHabitsPage() {
     });
   }, [customers, search, status, category, weekday, cluster, sort, today]);
 
-  if (isLoading) return <div className="p-6 text-sm text-gray-400">Loading customer habits…</div>;
-  if (error || !data) return <div className="p-6 text-sm text-red-500">Failed to load customer habits.</div>;
+  if (isLoading) return <div className="p-6 text-sm text-gray-400">{t.habitsLoading}</div>;
+  if (error || !data) return <div className="p-6 text-sm text-red-500">{t.habitsError}</div>;
 
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount - 1);
@@ -90,11 +93,8 @@ export default function CustomerHabitsPage() {
     <div className="p-4 md:p-6 space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Customer Habits</h1>
-          <p className="text-sm text-gray-500 mt-0.5">
-            When each customer last bought, what and on which day they usually buy, and how often.
-            Habits use each customer&apos;s last {data.habit_window} purchase days.
-          </p>
+          <h1 className="text-2xl font-bold text-gray-900">{t.habitsTitle}</h1>
+          <p className="text-sm text-gray-500 mt-0.5">{fmt(t.habitsIntro, { n: data.habit_window })}</p>
         </div>
         <RefreshButton generatedAt={data.generated_at} />
       </div>
@@ -113,11 +113,11 @@ export default function CustomerHabitsPage() {
                 'rounded-lg border bg-white p-3 text-left shadow-sm transition-shadow hover:shadow-md',
                 status === s ? 'ring-2 ring-indigo-500' : '',
               )}
-              title={STATUS_META[s].hint}
+              title={t.statusHint[s]}
             >
               <StatusBadge status={s} />
               <p className="mt-2 text-2xl font-bold text-gray-900">{fmtNum(n)}</p>
-              <p className="text-xs text-gray-400">{total ? Math.round((n / total) * 100) : 0}% of {fmtNum(total)}</p>
+              <p className="text-xs text-gray-400">{fmt(t.shareOf, { pct: total ? Math.round((n / total) * 100) : 0, total: fmtNum(total) })}</p>
             </button>
           );
         })}
@@ -207,8 +207,8 @@ export default function CustomerHabitsPage() {
           />
         </div>
         <select value={status} onChange={(e) => resetPage(setStatus)(e.target.value as HabitStatus | '')} className="rounded-md border bg-white px-2 py-2 text-sm">
-          <option value="">All statuses</option>
-          {STATUS_ORDER.map((s) => <option key={s} value={s}>{STATUS_META[s].label}</option>)}
+          <option value="">{t.allStatuses}</option>
+          {STATUS_ORDER.map((s) => <option key={s} value={s}>{t.status[s]}</option>)}
         </select>
         <select value={category} onChange={(e) => resetPage(setCategory)(e.target.value as HabitCategory | '')} className="rounded-md border bg-white px-2 py-2 text-sm">
           <option value="">All intervals</option>

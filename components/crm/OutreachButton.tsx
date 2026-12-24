@@ -6,18 +6,9 @@ import { MessageCircle, Send } from 'lucide-react';
 import { outreachApi } from '@/lib/api';
 import { getErrorMessage } from '@/lib/utils';
 import type { OutreachOptions } from '@/types';
+import { useT } from '@/hooks/use-t';
 
-const LABEL: Record<string, string> = { follow_up: 'Follow-up', opt_in: 'Ask: boleh kirim info promo?', promo: 'Promo' };
-const REASON: Record<string, string> = {
-  off: 'Switched off by the owner', no_number: 'No WhatsApp number', outside_hours: 'Only 08:00–20:00',
-  opted_out: 'Customer said stop', follow_up_recently: 'Followed up in the last 30 days', already_agreed: 'Already agreed',
-  asked_recently: 'Asked in the last 30 days', promo_not_running: 'Promo not running', no_consent: 'Ask first (no yes yet)',
-  promo_already_sent: 'Already sent this promo', promo_recently: 'A promo in the last 30 days',
-};
-const CONSENT: Record<string, { label: string; cls: string }> = {
-  yes: { label: 'Promo OK', cls: 'bg-green-100 text-green-700' },
-  no: { label: 'No promos', cls: 'bg-red-100 text-red-700' },
-};
+const CONSENT_STYLE: Record<string, string> = { yes: 'bg-green-100 text-green-700', no: 'bg-red-100 text-red-700' };
 
 /**
  * "Send WhatsApp" for one customer in CRM: Hontal prepares the text and opens the chat in WhatsApp;
@@ -26,6 +17,9 @@ const CONSENT: Record<string, { label: string; cls: string }> = {
  */
 export function OutreachButton({ customerId }: { customerId: number }) {
   const qc = useQueryClient();
+  const t = useT().outreach;
+  const LABEL = t.label as Record<string, string>;
+  const REASON = t.reason as Record<string, string>;
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   // Placed on the screen (the list card clips what overflows it): under the button, kept inside the window
@@ -59,11 +53,11 @@ export function OutreachButton({ customerId }: { customerId: number }) {
     try {
       const res = (await outreachApi.open(customerId, kind, promoId)).data.data as { link: string };
       if (tab) tab.location.replace(res.link); else window.location.assign(res.link); // no new tab allowed: open it here
-      setNote({ ok: 'WhatsApp opened — press send there. Hontal marks it sent when the message goes out.' });
+      setNote({ ok: t.opened });
       qc.invalidateQueries({ queryKey: key });
     } catch (e) {
       tab?.close();
-      setNote({ error: getErrorMessage(e) ?? 'Not possible now.' });
+      setNote({ error: getErrorMessage(e) ?? t.notPossible });
     }
   };
   const consent = useMutation({
@@ -76,7 +70,7 @@ export function OutreachButton({ customerId }: { customerId: number }) {
     <div className="relative">
       <button ref={button} type="button" onClick={toggle}
         className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-green-700 hover:bg-green-50" aria-expanded={open}>
-        <MessageCircle className="h-3.5 w-3.5" /> Send WA
+        <MessageCircle className="h-3.5 w-3.5" /> {t.button}
       </button>
       {open && (
         <>
@@ -86,15 +80,15 @@ export function OutreachButton({ customerId }: { customerId: number }) {
             {isLoading || !data ? <div className="h-16 animate-pulse rounded bg-gray-100" /> : (
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className={`rounded-full px-2 py-0.5 text-xs ${data.consent ? CONSENT[data.consent.status].cls : 'bg-gray-100 text-gray-600'}`}>
-                    {data.consent ? CONSENT[data.consent.status].label : 'Not asked about promos yet'}
+                  <span className={`rounded-full px-2 py-0.5 text-xs ${data.consent ? CONSENT_STYLE[data.consent.status] : 'bg-gray-100 text-gray-600'}`}>
+                    {data.consent ? (data.consent.status === 'yes' ? t.consentYes : t.consentNo) : t.notAsked}
                   </span>
                   <select value="" onChange={(e) => consent.mutate(e.target.value === 'clear' ? null : (e.target.value as 'yes' | 'no'))}
-                    className="rounded border border-gray-200 px-1 py-0.5 text-xs text-gray-600" aria-label="Record the customer's answer">
-                    <option value="" disabled>Record answer…</option>
-                    <option value="yes">Said yes to promos</option>
-                    <option value="no">Said no / stop</option>
-                    <option value="clear">Clear</option>
+                    className="rounded border border-gray-200 px-1 py-0.5 text-xs text-gray-600" aria-label={t.recordAria}>
+                    <option value="" disabled>{t.record}</option>
+                    <option value="yes">{t.saidYes}</option>
+                    <option value="no">{t.saidNo}</option>
+                    <option value="clear">{t.clear}</option>
                   </select>
                 </div>
                 {data.options.map((o) => (
@@ -102,12 +96,12 @@ export function OutreachButton({ customerId }: { customerId: number }) {
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-medium text-gray-800">{o.kind === 'promo' ? `${LABEL.promo}: ${o.name}` : LABEL[o.kind]}</span>
                       <button type="button" disabled={!o.check.allowed} onClick={() => send(o.kind, o.promo_id)}
-                        title={o.check.allowed ? 'Open WhatsApp with this text' : REASON[o.check.reason ?? ''] ?? 'Not possible now'}
+                        title={o.check.allowed ? t.openTitle : REASON[o.check.reason ?? ''] ?? t.notPossible}
                         className="inline-flex items-center gap-1 rounded-md bg-green-600 px-2 py-1 text-xs font-medium text-white disabled:bg-gray-200 disabled:text-gray-500">
-                        <Send className="h-3 w-3" /> Open WA
+                        <Send className="h-3 w-3" /> {t.openWa}
                       </button>
                     </div>
-                    {!o.check.allowed && <p className="mt-0.5 text-[11px] text-gray-500">{REASON[o.check.reason ?? ''] ?? 'Not possible now'}</p>}
+                    {!o.check.allowed && <p className="mt-0.5 text-[11px] text-gray-500">{REASON[o.check.reason ?? ''] ?? t.notPossible}</p>}
                     <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-xs text-gray-600">{o.text}</p>
                   </div>
                 ))}

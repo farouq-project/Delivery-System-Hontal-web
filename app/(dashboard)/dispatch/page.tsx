@@ -11,11 +11,14 @@ import { Loader2, Trash2, RotateCcw, X, Lock, Unlock, Play, RefreshCw, Zap, Tren
 import dynamic from 'next/dynamic';
 import { useAuthStore } from '@/store/auth';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { useT } from '@/hooks/use-t';
+import { fmt } from '@/lib/i18n';
 
 const DispatchBoard = dynamic(() => import('./dispatch-board'), { ssr: false });
 
 export default function DispatchPage() {
   const qc = useQueryClient();
+  const tAll = useT();
   const { user: authUser, setUser } = useAuthStore();
 
   // ── All state declarations MUST come before any early return ──────────────
@@ -154,21 +157,20 @@ export default function DispatchPage() {
   });
 
   // ── Early returns AFTER all hooks ─────────────────────────────────────────
+  const t = tAll.dispatchBoard;
   const liveMerchantType = meRes?.data?.data?.merchant?.merchant_type ?? authUser?.merchant?.merchant_type;
 
   if (meLoading) {
-    return <div className="flex-1 flex items-center justify-center text-sm text-gray-400">Loading…</div>;
+    return <div className="flex-1 flex items-center justify-center text-sm text-gray-400">{t.loading}</div>;
   }
 
   if (liveMerchantType === 'kirim') {
     return (
       <div className="flex flex-col items-center justify-center h-96 text-center p-8">
         <div className="text-4xl mb-4">🚚</div>
-        <h2 className="text-xl font-semibold text-gray-800 mb-2">Hontal Kirim handles your deliveries</h2>
-        <p className="text-sm text-gray-500 max-w-sm">
-          As a Kirim merchant, your orders are dispatched by Hontal&apos;s team. You don&apos;t need to manage routes or assign drivers — we handle that for you.
-        </p>
-        <p className="text-xs text-gray-400 mt-4">Track your order status from the Orders page.</p>
+        <h2 className="text-xl font-semibold text-gray-800 mb-2">{t.kirimTitle}</h2>
+        <p className="text-sm text-gray-500 max-w-sm">{t.kirimText}</p>
+        <p className="text-xs text-gray-400 mt-4">{t.kirimTrack}</p>
       </div>
     );
   }
@@ -216,10 +218,10 @@ export default function DispatchPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-4 sm:px-6 py-4 border-b bg-white">
         <div>
-          <h1 className="text-xl font-bold">Dispatch Board</h1>
+          <h1 className="text-xl font-bold">{t.title}</h1>
           <p className="text-sm text-gray-500">
-            {pendingOrders.length} pending · {allAssignedOrders.length} assigned
-            {isLocked && <span className="ml-2 text-blue-600 font-medium">· Locked</span>}
+            {fmt(t.counts, { pending: pendingOrders.length, assigned: allAssignedOrders.length })}
+            {isLocked && <span className="ml-2 text-blue-600 font-medium">{t.locked}</span>}
           </p>
         </div>
         <div className="flex flex-wrap gap-3">
@@ -229,11 +231,11 @@ export default function DispatchPage() {
             disabled={generateMutation.isPending}
           >
             {generateMutation.isPending ? (
-              <><Loader2 className="h-4 w-4 animate-spin" /> Routing...</>
+              <><Loader2 className="h-4 w-4 animate-spin" /> {t.routing}</>
             ) : todayRoute ? (
-              <><RefreshCw className="h-4 w-4" /> Regenerate</>
+              <><RefreshCw className="h-4 w-4" /> {t.regenerate}</>
             ) : (
-              <><Play className="h-4 w-4" /> Generate Route</>
+              <><Play className="h-4 w-4" /> {t.generate}</>
             )}
           </Button>
 
@@ -248,7 +250,7 @@ export default function DispatchPage() {
                   disabled={unlockMutation.isPending}
                 >
                   <Unlock className="h-4 w-4" />
-                  {unlockMutation.isPending ? 'Unlocking...' : 'Unlock'}
+                  {unlockMutation.isPending ? t.unlocking : t.unlock}
                 </Button>
               ) : (
                 <Button
@@ -258,7 +260,7 @@ export default function DispatchPage() {
                   disabled={lockMutation.isPending}
                 >
                   <Lock className="h-4 w-4" />
-                  {lockMutation.isPending ? 'Locking...' : 'Lock'}
+                  {lockMutation.isPending ? t.locking : t.lock}
                 </Button>
               )}
 
@@ -270,7 +272,7 @@ export default function DispatchPage() {
                 disabled={resetUnassignedMutation.isPending}
               >
                 <RotateCcw className="h-4 w-4" />
-                {resetUnassignedMutation.isPending ? 'Resetting...' : 'Reset Unassigned'}
+                {resetUnassignedMutation.isPending ? t.resetting : t.resetUnassigned}
               </Button>
 
               {/* Delete Dispatch — owner only */}
@@ -282,7 +284,7 @@ export default function DispatchPage() {
                   disabled={deleteRouteMutation.isPending}
                 >
                   <Trash2 className="h-4 w-4" />
-                  {deleteRouteMutation.isPending ? 'Deleting...' : 'Delete Dispatch'}
+                  {deleteRouteMutation.isPending ? t.deleting : t.deleteDispatch}
                 </Button>
               )}
             </>
@@ -296,38 +298,34 @@ export default function DispatchPage() {
           <div className="px-4 sm:px-6 py-2.5 flex flex-wrap items-center gap-x-6 gap-y-1.5 text-sm">
             <div className="flex items-center gap-1.5 text-indigo-700 font-medium">
               <BarChart2 className="h-4 w-4" />
-              Route Quality
+              {t.routeQuality}
               <button
                 type="button"
                 onClick={() => setShowRouteQualityHelp(v => !v)}
                 className="ml-0.5 text-indigo-400 hover:text-indigo-600 transition-colors"
-                title="What do these metrics mean?"
+                title={t.helpTitle}
+                aria-label={t.helpTitle}
               >
                 <HelpCircle className="h-3.5 w-3.5" />
               </button>
             </div>
             <div className="flex items-center gap-1 text-gray-600">
               <Zap className="h-3.5 w-3.5 text-indigo-400" />
-              <span className="capitalize">{todayRoute.routing_mode ?? 'balanced'} mode</span>
+              <span className="capitalize">{fmt(t.mode, { mode: todayRoute.routing_mode ?? 'balanced' })}</span>
             </div>
             {todayRoute.optimization_saving_m !== null && todayRoute.optimization_saving_m > 0 && (
               <div className="flex items-center gap-1 text-green-700">
                 <TrendingDown className="h-3.5 w-3.5" />
-                <span>Saved {(todayRoute.optimization_saving_m / 1000).toFixed(1)} km vs NN baseline</span>
+                <span>{fmt(t.saved, { km: (todayRoute.optimization_saving_m / 1000).toFixed(1) })}</span>
               </div>
             )}
-            <div className="text-gray-600">
-              Score: <span className={`font-semibold ${(todayRoute.quality_score ?? 0) >= 10 ? 'text-green-700' : 'text-amber-600'}`}>
-                {todayRoute.quality_score?.toFixed(1)}%
-              </span>
-            </div>
             {todayRoute.batch_count > 1 && (
-              <div className="text-gray-600">{todayRoute.batch_count} time batches</div>
+              <div className="text-gray-600">{fmt(t.timeBatches, { n: todayRoute.batch_count })}</div>
             )}
             {todayRoute.google_calls > 0 && (
               <div className="text-gray-500 text-xs">
-                {todayRoute.google_calls} Google call{todayRoute.google_calls !== 1 ? 's' : ''}
-                {todayRoute.cache_hits > 0 && ` · ${todayRoute.cache_hits} cached`}
+                {todayRoute.google_calls === 1 ? t.googleCallOne : fmt(t.googleCalls, { n: todayRoute.google_calls })}
+                {todayRoute.cache_hits > 0 && fmt(t.cached, { n: todayRoute.cache_hits })}
               </div>
             )}
           </div>
@@ -335,33 +333,16 @@ export default function DispatchPage() {
             <div className="px-4 sm:px-6 pb-3 pt-0.5 border-t border-indigo-100 bg-white/60 text-xs text-gray-700 space-y-2">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-1.5 max-w-2xl">
                 <div>
-                  <span className="font-semibold text-indigo-700">Routing Mode</span>
-                  <p className="text-gray-600 mt-0.5">
-                    Strategi optimasi yang digunakan. <em>Balanced</em> = campuran jarak + VIP priority.
-                    <em> Distance</em> = murni jarak terpendek. <em>VIP</em> = pelanggan prioritas didahulukan.
-                  </p>
+                  <span className="font-semibold text-indigo-700">{t.helpModeTitle}</span>
+                  <p className="text-gray-600 mt-0.5">{t.helpMode}</p>
                 </div>
                 <div>
-                  <span className="font-semibold text-indigo-700">Saved X km vs NN baseline</span>
-                  <p className="text-gray-600 mt-0.5">
-                    Berapa kilometer yang dihemat dibanding algoritma paling dasar (Nearest Neighbor — selalu ke titik terdekat berikutnya).
-                    Semakin besar penghematan, semakin efisien rute yang dihasilkan.
-                  </p>
+                  <span className="font-semibold text-indigo-700">{t.helpSavedTitle}</span>
+                  <p className="text-gray-600 mt-0.5">{t.helpSaved}</p>
                 </div>
                 <div>
-                  <span className="font-semibold text-indigo-700">Score %</span>
-                  <p className="text-gray-600 mt-0.5">
-                    Skor kualitas keseluruhan rute hari ini (0–100%). Dihitung dari kombinasi penghematan jarak,
-                    pemenuhan time window, dan distribusi beban antar pengemudi.
-                    Skor ≥10% sudah cukup baik; &lt;5% berarti banyak pesanan tanpa preferensi waktu.
-                  </p>
-                </div>
-                <div>
-                  <span className="font-semibold text-indigo-700">Time Batches</span>
-                  <p className="text-gray-600 mt-0.5">
-                    Jumlah gelombang pengiriman berdasarkan time window. Batch terpisah berarti ada pesanan
-                    yang harus diantar di waktu yang berbeda (pagi/siang/sore).
-                  </p>
+                  <span className="font-semibold text-indigo-700">{t.helpBatchesTitle}</span>
+                  <p className="text-gray-600 mt-0.5">{t.helpBatches}</p>
                 </div>
               </div>
             </div>
@@ -373,12 +354,12 @@ export default function DispatchPage() {
       {pendingOrders.length > 0 && (
         <div className="border-b bg-white px-4 sm:px-6 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-            <h2 className="text-sm font-semibold text-gray-700">Unassigned Orders ({pendingOrders.length})</h2>
+            <h2 className="text-sm font-semibold text-gray-700">{fmt(t.unassignedOrders, { n: pendingOrders.length })}</h2>
             {selectedOrderIds.length > 0 && (
               <div className="flex items-center gap-2">
-                <span className="text-xs text-gray-500">{selectedOrderIds.length} selected</span>
+                <span className="text-xs text-gray-500">{fmt(t.selected, { n: selectedOrderIds.length })}</span>
                 <Select value={bulkDriverId} onValueChange={setBulkDriverId}>
-                  <SelectTrigger className="h-8 text-xs w-40"><SelectValue placeholder="Assign driver..." /></SelectTrigger>
+                  <SelectTrigger className="h-8 text-xs w-40"><SelectValue placeholder={t.assignDriver} /></SelectTrigger>
                   <SelectContent>
                     {allDrivers.map((d) => (
                       <SelectItem key={d.id} value={String(d.id)}>{d.driver_name}</SelectItem>
@@ -397,7 +378,7 @@ export default function DispatchPage() {
                     assignOrdersMutation.mutate({ order_ids: sortedIds, driver_id: Number(bulkDriverId) });
                   }}
                 >
-                  {assignOrdersMutation.isPending ? 'Assigning...' : `Assign ${selectedOrderIds.length}`}
+                  {assignOrdersMutation.isPending ? t.assigning : fmt(t.assignN, { n: selectedOrderIds.length })}
                 </Button>
               </div>
             )}
@@ -418,22 +399,16 @@ export default function DispatchPage() {
                       }
                     />
                   </th>
-                  <th className="py-1.5 pr-3">Order #</th>
-                  <th className="py-1.5 pr-3">Customer</th>
-                  <th className="py-1.5 pr-3">Order Time</th>
-                  <th className="py-1.5 pr-3">VIP</th>
-                  <th className="py-1.5 pr-3">Total Score</th>
-                  <th className="py-1.5 pr-3">Dist</th>
-                  <th className="py-1.5 pr-3">Wait</th>
-                  <th className="py-1.5 pr-3">Window</th>
-                  <th className="py-1.5 pr-3">VIP Sc</th>
-                  <th className="py-1.5 pr-3">GPS</th>
-                  <th className="py-1.5 pr-3">Assign Driver</th>
+                  <th className="py-1.5 pr-3">{t.orderNo}</th>
+                  <th className="py-1.5 pr-3">{t.customer}</th>
+                  <th className="py-1.5 pr-3">{t.orderTime}</th>
+                  <th className="py-1.5 pr-3">{t.vip}</th>
+                  <th className="py-1.5 pr-3">{t.gps}</th>
+                  <th className="py-1.5 pr-3">{t.assignColumn}</th>
                 </tr>
               </thead>
               <tbody>
                 {sortedPendingOrders.map((o) => {
-                  const stop = allStopMap.get(o.id);
                   const hasCoords = !!(o.delivery_latitude && o.delivery_longitude);
                   return (
                     <tr key={o.id} className="border-b last:border-0">
@@ -448,17 +423,12 @@ export default function DispatchPage() {
                           {(o.customer?.vip_level ?? 'standard').toUpperCase()}
                         </span>
                       </td>
-                      <td className="py-1.5 pr-3 whitespace-nowrap font-semibold text-indigo-700">{stop ? Math.round(stop.total_score) : '—'}</td>
-                      <td className="py-1.5 pr-3 whitespace-nowrap text-gray-500 text-xs">{stop ? Math.round(stop.distance_score) : '—'}</td>
-                      <td className="py-1.5 pr-3 whitespace-nowrap text-gray-500 text-xs">{stop ? Math.round(stop.waiting_score) : '—'}</td>
-                      <td className="py-1.5 pr-3 whitespace-nowrap text-gray-500 text-xs">{stop ? Math.round(stop.window_score) : '—'}</td>
-                      <td className="py-1.5 pr-3 whitespace-nowrap text-gray-500 text-xs">{stop ? Math.round(stop.vip_score) : '—'}</td>
                       <td className="py-1.5 pr-3 whitespace-nowrap">
                         {hasCoords ? <span className="text-xs text-green-600">✓</span> : <span className="text-xs text-orange-500">⚠</span>}
                       </td>
                       <td className="py-1.5 pr-3">
                         <Select value="" onValueChange={(v) => assignOrderMutation.mutate({ order_id: o.id, driver_id: Number(v) })}>
-                          <SelectTrigger className="h-8 text-xs w-40"><SelectValue placeholder="Assign driver..." /></SelectTrigger>
+                          <SelectTrigger className="h-8 text-xs w-40"><SelectValue placeholder={t.assignDriver} /></SelectTrigger>
                           <SelectContent>
                             {allDrivers.map((d) => (
                               <SelectItem key={d.id} value={String(d.id)}>{d.driver_name}</SelectItem>
@@ -479,11 +449,11 @@ export default function DispatchPage() {
       {allAssignedOrders.length > 0 && (
         <div className="border-b bg-white px-4 sm:px-6 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-            <h2 className="text-sm font-semibold text-gray-700">Assigned Orders — Today ({allAssignedOrders.length})</h2>
+            <h2 className="text-sm font-semibold text-gray-700">{fmt(t.assignedOrders, { n: allAssignedOrders.length })}</h2>
             <div className="flex items-center gap-2">
               {selectedAssignedIds.length > 0 ? (
                 <>
-                  <span className="text-xs text-gray-500">{selectedAssignedIds.length} selected</span>
+                  <span className="text-xs text-gray-500">{fmt(t.selected, { n: selectedAssignedIds.length })}</span>
                   <Button
                     size="sm" variant="outline"
                     className="h-7 text-xs text-orange-600 hover:text-orange-700 hover:bg-orange-50"
@@ -491,9 +461,9 @@ export default function DispatchPage() {
                     onClick={() => setConfirmBulkUnassign('selected')}
                   >
                     <X className="h-3 w-3 mr-1" />
-                    {bulkUnassignMutation.isPending ? 'Resetting...' : `Reset ${selectedAssignedIds.length} Selected`}
+                    {bulkUnassignMutation.isPending ? t.resetting : fmt(t.resetNSelected, { n: selectedAssignedIds.length })}
                   </Button>
-                  <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setSelectedAssignedIds([])}>Clear</Button>
+                  <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setSelectedAssignedIds([])}>{t.clear}</Button>
                 </>
               ) : (
                 <Button
@@ -502,7 +472,7 @@ export default function DispatchPage() {
                   disabled={bulkUnassignMutation.isPending}
                   onClick={() => setConfirmBulkUnassign('all')}
                 >
-                  <RotateCcw className="h-3 w-3 mr-1" /> Reset All Assigned
+                  <RotateCcw className="h-3 w-3 mr-1" /> {t.resetAllAssigned}
                 </Button>
               )}
             </div>
@@ -523,13 +493,12 @@ export default function DispatchPage() {
                       }
                     />
                   </th>
-                  <th className="py-1.5 pr-3">Order #</th>
-                  <th className="py-1.5 pr-3">Customer</th>
-                  <th className="py-1.5 pr-3">Order Time</th>
-                  <th className="py-1.5 pr-3">VIP</th>
-                  <th className="py-1.5 pr-3">Total Score</th>
-                  <th className="py-1.5 pr-3">Driver</th>
-                  <th className="py-1.5 pr-3">Status</th>
+                  <th className="py-1.5 pr-3">{t.orderNo}</th>
+                  <th className="py-1.5 pr-3">{t.customer}</th>
+                  <th className="py-1.5 pr-3">{t.orderTime}</th>
+                  <th className="py-1.5 pr-3">{t.vip}</th>
+                  <th className="py-1.5 pr-3">{t.driver}</th>
+                  <th className="py-1.5 pr-3">{t.statusColumn}</th>
                   <th className="py-1.5 pr-3"></th>
                 </tr>
               </thead>
@@ -551,15 +520,10 @@ export default function DispatchPage() {
                         {(o.customer?.vip_level ?? 'standard').toUpperCase()}
                       </span>
                     </td>
-                    <td className="py-1.5 pr-3 whitespace-nowrap font-semibold text-indigo-700">
-                      {allStopMap.get(o.id)?.total_score !== undefined
-                        ? Math.round(allStopMap.get(o.id)!.total_score)
-                        : (o.route_sequence !== null ? `~${o.route_sequence}` : '—')}
-                    </td>
                     <td className="py-1.5 pr-3 whitespace-nowrap">{o.driver?.driver_name ?? '—'}</td>
                     <td className="py-1.5 pr-3 whitespace-nowrap">
                       <span className={`text-xs px-1.5 py-0.5 rounded-full ${STATUS_COLORS[o.status]}`}>
-                        {o.status.replace('_', ' ')}
+                        {(t.orderStatus as Record<string, string>)[o.status] ?? o.status.replace('_', ' ')}
                       </span>
                     </td>
                     <td className="py-1.5 pr-3 whitespace-nowrap">
@@ -569,7 +533,7 @@ export default function DispatchPage() {
                         disabled={unassignOrderMutation.isPending}
                         onClick={() => setConfirmResetOrderId(o.id)}
                       >
-                        Reset
+                        {t.reset}
                       </Button>
                     </td>
                   </tr>
@@ -583,35 +547,33 @@ export default function DispatchPage() {
       {/* Board */}
       {routesLoading ? (
         <div className="flex-1 flex items-center justify-center text-gray-400">
-          <Loader2 className="h-8 w-8 animate-spin mr-2" /> Loading route...
+          <Loader2 className="h-8 w-8 animate-spin mr-2" /> {t.loadingRoute}
         </div>
       ) : !todayRoute ? (
         <div className="flex-1 flex flex-col items-center justify-center gap-6 px-4">
           <Play className="h-16 w-16 text-gray-200" />
           <div className="text-center max-w-sm">
-            <p className="text-lg font-semibold text-gray-700">Belum ada rute hari ini</p>
-            <p className="text-sm text-gray-400 mt-1">
-              Klik tombol di bawah untuk mengurutkan dan mengelompokkan pesanan secara otomatis.
-            </p>
+            <p className="text-lg font-semibold text-gray-700">{t.noRoute}</p>
+            <p className="text-sm text-gray-400 mt-1">{t.noRouteHint}</p>
           </div>
           {pendingOrders.length === 0 ? (
             <p className="text-sm text-amber-600 bg-amber-50 border border-amber-200 rounded-md px-4 py-2">
-              Belum ada pesanan pending hari ini. Tambah pesanan di halaman <strong>Orders</strong> terlebih dahulu.
+              {t.noPending}
             </p>
           ) : (
             <div className="text-center space-y-3">
-              <p className="text-xs text-gray-400">{pendingOrders.length} pesanan siap untuk dijadwalkan</p>
+              <p className="text-xs text-gray-400">{fmt(t.readyToSchedule, { n: pendingOrders.length })}</p>
               <Button onClick={() => generateMutation.mutate()} disabled={generateMutation.isPending} size="lg">
                 {generateMutation.isPending ? (
-                  <><Loader2 className="h-4 w-4 animate-spin mr-2" /> Membuat Rute…</>
+                  <><Loader2 className="h-4 w-4 animate-spin mr-2" /> {t.generating}</>
                 ) : (
-                  <><Play className="h-4 w-4 mr-2" /> Generate Route</>
+                  <><Play className="h-4 w-4 mr-2" /> {t.generate}</>
                 )}
               </Button>
             </div>
           )}
           <div className="mt-2 text-xs text-gray-300 space-y-1 text-center">
-            <p>Alur kerja: Tambah Pesanan → Generate Route → Tugaskan Pengemudi → Lock → Mulai</p>
+            <p>{t.workflow}</p>
           </div>
         </div>
       ) : (
@@ -623,9 +585,9 @@ export default function DispatchPage() {
 
       <ConfirmDialog
         open={confirmDeleteDispatch}
-        title="Hapus Dispatch"
-        description="Hapus dispatch hari ini secara permanen? Semua pesanan akan tetap pada status saat ini."
-        confirmLabel="Hapus Dispatch"
+        title={t.confirmDeleteTitle}
+        description={t.confirmDeleteText}
+        confirmLabel={t.deleteDispatch}
         variant="destructive"
         loading={deleteRouteMutation.isPending}
         onConfirm={() => { deleteRouteMutation.mutate(todayRoute!.id); setConfirmDeleteDispatch(false); }}
@@ -633,9 +595,9 @@ export default function DispatchPage() {
       />
       <ConfirmDialog
         open={confirmResetUnassigned}
-        title="Reset Pesanan Belum Ditugaskan"
-        description="Hapus routing untuk pesanan yang belum ditugaskan? Pesanan yang sudah ditugaskan tidak terpengaruh."
-        confirmLabel="Reset"
+        title={t.confirmResetUnassignedTitle}
+        description={t.confirmResetUnassignedText}
+        confirmLabel={t.reset}
         variant="default"
         loading={resetUnassignedMutation.isPending}
         onConfirm={() => { resetUnassignedMutation.mutate(todayRoute!.id); setConfirmResetUnassigned(false); }}
@@ -643,9 +605,9 @@ export default function DispatchPage() {
       />
       <ConfirmDialog
         open={!!confirmResetOrderId}
-        title="Reset Pesanan"
-        description="Pesanan ini akan dikembalikan ke status pending dan ditarik dari pengemudi."
-        confirmLabel="Reset"
+        title={t.confirmResetOrderTitle}
+        description={t.confirmResetOrderText}
+        confirmLabel={t.reset}
         variant="default"
         loading={unassignOrderMutation.isPending}
         onConfirm={() => { if (confirmResetOrderId) unassignOrderMutation.mutate(confirmResetOrderId); setConfirmResetOrderId(null); }}
@@ -653,12 +615,12 @@ export default function DispatchPage() {
       />
       <ConfirmDialog
         open={!!confirmBulkUnassign}
-        title={confirmBulkUnassign === 'all' ? 'Reset Semua Pesanan Ditugaskan' : `Reset ${selectedAssignedIds.length} Pesanan`}
+        title={confirmBulkUnassign === 'all' ? t.confirmResetAllTitle : fmt(t.confirmResetNTitle, { n: selectedAssignedIds.length })}
         description={confirmBulkUnassign === 'all'
-          ? `Semua ${allAssignedOrders.length} pesanan yang ditugaskan akan dikembalikan ke pending.`
-          : `${selectedAssignedIds.length} pesanan yang dipilih akan dikembalikan ke pending.`
+          ? fmt(t.confirmResetAllText, { n: allAssignedOrders.length })
+          : fmt(t.confirmResetNText, { n: selectedAssignedIds.length })
         }
-        confirmLabel="Reset"
+        confirmLabel={t.reset}
         variant="destructive"
         loading={bulkUnassignMutation.isPending}
         onConfirm={() => {
