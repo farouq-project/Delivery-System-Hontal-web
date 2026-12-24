@@ -761,12 +761,14 @@ const bt = (id: number, path = '') => `/admin/bot-training/merchants/${id}${path
 export const adminBotTrainingApi = {
   overview:     (id: number) => api.get(bt(id)),
   analyze:      (id: number, limit?: number) => api.post(bt(id, 'analyze'), limit ? { limit } : {}),
-  labels:       (id: number, intent?: string) => api.get(bt(id, 'labels'), { params: intent ? { intent } : {} }),
+  labels:       (id: number, intent?: string, uncertain?: boolean) => api.get(bt(id, 'labels'), { params: { ...(intent ? { intent } : {}), ...(uncertain ? { uncertain: 1 } : {}) } }),
   relabel:      (id: number, labelId: number, intent: string) => api.put(bt(id, `labels/${labelId}`), { intent }),
   drafts:       (id: number) => api.post(bt(id, 'drafts')),
   saveEntry:    (id: number, data: { intent?: string | null; questions: string[]; answer: string }, entryId?: number) =>
     entryId ? api.put(bt(id, `kb/${entryId}`), data) : api.post(bt(id, 'kb'), data),
   entryAction:  (id: number, entryId: number, action: 'approve' | 'reject' | 'archive') => api.post(bt(id, `kb/${entryId}/${action}`)),
+  bulkEntries:  (id: number, ids: number[], action: 'approve' | 'reject' | 'archive') => api.post(bt(id, 'kb-bulk'), { ids, action }),
+  bulkExamples: (id: number, ids: number[], action: 'approve' | 'reject' | 'archive') => api.post(bt(id, 'examples-bulk'), { ids, action }),
   versions:     (id: number, key: string) => api.get(bt(id, `kb-versions/${key}`)),
   saveStyle:    (id: number, data: Record<string, unknown>) => api.put(bt(id, 'style'), data),
   approveStyle: (id: number, styleId: number) => api.post(bt(id, `style/${styleId}/approve`)),

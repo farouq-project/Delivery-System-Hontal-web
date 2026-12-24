@@ -16,6 +16,13 @@ const usd = (v: number | null | undefined) => `$${Number(v ?? 0).toFixed(4)}`;
 const secs = (v: number | null | undefined) => (v == null ? '—' : v < 90 ? `${Math.round(v)} s` : v < 5400 ? `${Math.round(v / 60)} min` : `${(v / 3600).toFixed(1)} h`);
 const STATUS: Record<string, string> = { draft: 'bg-amber-100 text-amber-800', active: 'bg-green-100 text-green-800', archived: 'bg-gray-100 text-gray-600', rejected: 'bg-red-100 text-red-700' };
 const Badge = ({ s }: { s: string }) => <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${STATUS[s] ?? 'bg-gray-100'}`}>{s}</span>;
+/** Drafts about these are read one by one: money, refunds and changed orders need a human eye */
+const SENSITIVE = ['complaint', 'payment', 'order_change'];
+type BulkAction = 'approve' | 'reject' | 'archive';
+type BulkResult = { done: number; skipped: Record<string, number> };
+type Run = (fn: () => Promise<{ data: { data: BotTrainingOverview; result?: BulkResult } }>, onResult?: (r: BulkResult) => void) => void;
+const SKIPPED: Record<string, string> = { price: 'mention a price (approve those one by one)', not_draft: 'were not drafts', full: 'did not fit (40 approved is the limit)' };
+const describe = (r: BulkResult, verb: string) => [`${r.done} ${verb}.`, ...Object.entries(r.skipped).filter(([, n]) => n > 0).map(([k, n]) => `${n} skipped: ${SKIPPED[k] ?? k}.`)].join(' ');
 
 /** Hontal admin → Chat data → Bot training: everything works on anonymized chats of THIS merchant only */
 export function BotTrainingTab({ merchantId }: { merchantId: number }) {
@@ -26,15 +33,15 @@ export function BotTrainingTab({ merchantId }: { merchantId: number }) {
 
   // Every action returns the fresh overview (also on a 422, next to the message)
   const act = useMutation({
-    mutationFn: async (fn: () => Promise<{ data: { data: BotTrainingOverview } }>) => (await fn()).data.data,
-    onSuccess: (d) => { qc.setQueryData(key, d); setError(null); },
+    mutationFn: async (fn: () => Promise<{ data: { data: BotTrainingOverview; result?: BulkResult } }>) => (await fn()).data,
+    onSuccess: (d) => { qc.setQueryData(key, d.data); setError(null); },
     onError: (e) => {
       const d = (e as { response?: { data?: { data?: BotTrainingOverview } } })?.response?.data?.data;
       if (d) qc.setQueryData(key, d);
       setError(getErrorMessage(e));
     },
   });
-  const run = (fn: () => Promise<{ data: { data: BotTrainingOverview } }>) => act.mutate(fn);
+  const run: Run = (fn, onResult) => act.mutate(fn, { onSuccess: (d) => { if (d.result) onResult?.(d.result); } });
 
   if (isLoading || !data) return <div className="h-40 animate-pulse rounded bg-gray-100" />;
   const consent = data.settings.training_consent;
@@ -75,10 +82,8 @@ export function BotTrainingTab({ merchantId }: { merchantId: number }) {
           <span className="self-center text-xs text-gray-500">Creates draft entries, a draft style guide and draft examples — all inactive until approved.</span>
         </div>
         <EntryForm intents={data.intents} disabled={act.isPending} onSave={(d) => run(() => adminBotTrainingApi.saveEntry(merchantId, d))} />
-        <div className="space-y-2">
-          {data.entries.length === 0 && <p className="text-sm text-gray-500">No entries yet.</p>}
-          {data.entries.map((e) => <Entry key={e.id} e={e} merchantId={merchantId} intents={data.intents} busy={act.isPending} run={run} />)}
-        </div>
+        {data.entries.length > 0 && <EntryList data={data} merchantId={merchantId} busy={act.isPending} run={run} />}
+        {data.entries.length === 0 && <p className="text-sm text-gray-500">No entries yet.</p>}
       </Section>
 
       <Section title="3 · Style guide and handover rules">
@@ -87,25 +92,7 @@ export function BotTrainingTab({ merchantId }: { merchantId: number }) {
 
       <Section title={`4 · Example conversations (${data.examples_active}/40 approved)`} hint="20–40 approved, anonymized examples show the bot this business's way of answering.">
         <ExampleForm intents={data.intents} disabled={act.isPending} onSave={(d) => run(() => adminBotTrainingApi.saveExample(merchantId, d))} />
-        <div className="space-y-2">
-          {data.examples.map((x) => (
-            <div key={x.id} className="rounded-lg border border-gray-200 p-3 text-sm">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-medium">{x.title ?? 'Example'} {x.intent && <span className="text-xs text-gray-500">· {data.intents[x.intent] ?? x.intent}</span>} <Badge s={x.status} /> <span className="text-xs text-gray-400">{x.source}</span></span>
-                <span className="flex gap-1">
-                  {x.status === 'draft' && <button type="button" className={small} disabled={act.isPending} onClick={() => run(() => adminBotTrainingApi.exampleAction(merchantId, x.id, 'approve'))}>Approve</button>}
-                  {x.status === 'draft' && <button type="button" className={small} disabled={act.isPending} onClick={() => run(() => adminBotTrainingApi.exampleAction(merchantId, x.id, 'reject'))}>Reject</button>}
-                  {x.status === 'active' && <button type="button" className={small} disabled={act.isPending} onClick={() => run(() => adminBotTrainingApi.exampleAction(merchantId, x.id, 'archive'))}>Archive</button>}
-                </span>
-              </div>
-              <div className="mt-2 space-y-1">
-                {x.turns.map((t, i) => (
-                  <p key={i} className={t.role === 'customer' ? 'text-gray-700' : 'pl-6 text-blue-800'}><b>{t.role === 'customer' ? 'Customer' : 'Business'}:</b> {t.text}</p>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
+        {data.examples.length > 0 && <ExampleList data={data} merchantId={merchantId} busy={act.isPending} run={run} />}
       </Section>
 
       <Evaluation data={data} merchantId={merchantId} busy={act.isPending} run={run} />
@@ -198,14 +185,15 @@ function Labels({ merchantId, intents }: { merchantId: number; intents: Record<s
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState('');
-  const key = ['bot-labels', merchantId, filter];
-  const { data } = useQuery({ queryKey: key, enabled: open, queryFn: async () => (await adminBotTrainingApi.labels(merchantId, filter || undefined)).data.data as Label[] });
+  const [uncertain, setUncertain] = useState(false);
+  const key = ['bot-labels', merchantId, filter, uncertain];
+  const { data } = useQuery({ queryKey: key, enabled: open, queryFn: async () => (await adminBotTrainingApi.labels(merchantId, filter || undefined, uncertain)).data.data as Label[] });
   const relabel = useMutation({
     mutationFn: async ({ id, intent }: { id: number; intent: string }) => adminBotTrainingApi.relabel(merchantId, id, intent),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['bot-labels', merchantId] }),
   });
   return (
-    <Section title="Intent labels" hint="Correct the AI where it is wrong — corrected labels are kept on the next analysis.">
+    <Section title="Intent labels" hint="Labels need no approval. Check only the ones the AI was unsure about and correct where it is wrong — corrected labels are kept on the next analysis.">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <button type="button" className={btn} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show labels'}</button>
         {open && (
@@ -215,6 +203,12 @@ function Labels({ merchantId, intents }: { merchantId: number; intents: Record<s
             {Object.entries(intents).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         )}
+        {open && (
+          <label className="flex items-center gap-1.5 text-gray-700">
+            <input type="checkbox" checked={uncertain} onChange={(e) => setUncertain(e.target.checked)} /> Only uncertain (AI below 70%)
+          </label>
+        )}
+        {open && data && <span className="text-xs text-gray-500">{data.length}{data.length >= 200 ? '+' : ''} shown</span>}
       </div>
       {open && (
         <div className="max-h-[28rem] space-y-1 overflow-auto text-sm">
@@ -270,13 +264,113 @@ function EntryForm({ intents, initial, disabled, onSave, onCancel }: {
   );
 }
 
-function Entry({ e, merchantId, intents, busy, run }: { e: BotKbEntryRow; merchantId: number; intents: Record<string, string>; busy: boolean; run: (fn: () => Promise<{ data: { data: BotTrainingOverview } }>) => void }) {
+/** Several entries at once: pick them with the boxes, or let "Select safe drafts" pick */
+function EntryList({ data, merchantId, busy, run }: { data: BotTrainingOverview; merchantId: number; busy: boolean; run: Run }) {
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const [note, setNote] = useState<string | null>(null);
+  const ids = new Set(data.entries.map((e) => e.id));
+  const chosen = [...picked].filter((id) => ids.has(id)); // entries that are gone stay out
+  const safe = data.entries.filter((e) => e.status === 'draft' && !e.price_warning && !(e.intent && SENSITIVE.includes(e.intent)));
+  const drafts = data.entries.filter((e) => e.status === 'draft');
+  const bulk = (action: BulkAction, verb: string) =>
+    run(() => adminBotTrainingApi.bulkEntries(merchantId, chosen, action), (r) => { setNote(describe(r, verb)); setPicked(new Set()); });
+  const toggle = (id: number) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  return (
+    <div className="space-y-2">
+      <BulkBar count={chosen.length} total={data.entries.length} busy={busy} note={note}
+        selectAll={() => setPicked(new Set(ids))} clear={() => setPicked(new Set())}
+        extra={<>
+          <button type="button" className={small} onClick={() => setPicked(new Set(safe.map((e) => e.id)))} disabled={safe.length === 0}
+            title="Drafts without a price and not about complaints, payment or order changes">Select safe drafts ({safe.length})</button>
+          <span className="text-xs text-gray-500">{drafts.length} draft{drafts.length === 1 ? '' : 's'} · {drafts.length - safe.length} to read one by one</span>
+        </>}
+        actions={[['approve', 'Approve selected', 'approved'], ['reject', 'Reject selected', 'rejected'], ['archive', 'Archive selected', 'archived']]} onAction={bulk} />
+      {data.entries.map((e) => <Entry key={e.id} e={e} merchantId={merchantId} intents={data.intents} busy={busy} run={run} checked={picked.has(e.id)} onCheck={() => toggle(e.id)} />)}
+    </div>
+  );
+}
+
+/** Several example conversations at once */
+function ExampleList({ data, merchantId, busy, run }: { data: BotTrainingOverview; merchantId: number; busy: boolean; run: Run }) {
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const [note, setNote] = useState<string | null>(null);
+  const ids = new Set(data.examples.map((x) => x.id));
+  const chosen = [...picked].filter((id) => ids.has(id));
+  const drafts = data.examples.filter((x) => x.status === 'draft');
+  const room = Math.max(0, 40 - data.examples_active);
+  const bulk = (action: BulkAction, verb: string) =>
+    run(() => adminBotTrainingApi.bulkExamples(merchantId, chosen, action), (r) => { setNote(describe(r, verb)); setPicked(new Set()); });
+  const toggle = (id: number) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  return (
+    <div className="space-y-2">
+      <BulkBar count={chosen.length} total={data.examples.length} busy={busy} note={note}
+        selectAll={() => setPicked(new Set(ids))} clear={() => setPicked(new Set())}
+        extra={<>
+          <button type="button" className={small} onClick={() => setPicked(new Set(drafts.map((x) => x.id)))} disabled={drafts.length === 0}>Select all drafts ({drafts.length})</button>
+          <span className="text-xs text-gray-500">room for {room} more approved</span>
+        </>}
+        actions={[['approve', 'Approve selected', 'approved'], ['reject', 'Reject selected', 'rejected'], ['archive', 'Archive selected', 'archived']]} onAction={bulk} />
+      {data.examples.map((x) => (
+        <div key={x.id} className={`rounded-lg border p-3 text-sm ${picked.has(x.id) ? 'border-blue-400 bg-blue-50/40' : 'border-gray-200'}`}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label className="flex cursor-pointer items-center gap-2 font-medium">
+              <input type="checkbox" checked={picked.has(x.id)} onChange={() => toggle(x.id)} aria-label={`Select ${x.title ?? 'example'}`} />
+              {x.title ?? 'Example'} {x.intent && <span className="text-xs text-gray-500">· {data.intents[x.intent] ?? x.intent}</span>} <Badge s={x.status} /> <span className="text-xs text-gray-400">{x.source}</span>
+            </label>
+            <span className="flex gap-1">
+              {x.status === 'draft' && <button type="button" className={small} disabled={busy} onClick={() => run(() => adminBotTrainingApi.exampleAction(merchantId, x.id, 'approve'))}>Approve</button>}
+              {x.status === 'draft' && <button type="button" className={small} disabled={busy} onClick={() => run(() => adminBotTrainingApi.exampleAction(merchantId, x.id, 'reject'))}>Reject</button>}
+              {x.status === 'active' && <button type="button" className={small} disabled={busy} onClick={() => run(() => adminBotTrainingApi.exampleAction(merchantId, x.id, 'archive'))}>Archive</button>}
+            </span>
+          </div>
+          <div className="mt-2 space-y-1">
+            {x.turns.map((t, i) => (
+              <p key={i} className={t.role === 'customer' ? 'text-gray-700' : 'pl-6 text-blue-800'}><b>{t.role === 'customer' ? 'Customer' : 'Business'}:</b> {t.text}</p>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function BulkBar({ count, total, busy, note, selectAll, clear, extra, actions, onAction }: {
+  count: number; total: number; busy: boolean; note: string | null; selectAll: () => void; clear: () => void;
+  extra: React.ReactNode; actions: [BulkAction, string, string][]; onAction: (a: BulkAction, verb: string) => void;
+}) {
+  return (
+    <div className="sticky top-0 z-10 space-y-1 rounded-lg border border-gray-200 bg-white/95 p-2 text-sm backdrop-blur">
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="flex items-center gap-1.5">
+          <input type="checkbox" checked={count > 0 && count === total} ref={(el) => { if (el) el.indeterminate = count > 0 && count < total; }}
+            onChange={() => (count === total ? clear() : selectAll())} aria-label="Select all" />
+          {count === total && total > 0 ? 'Unselect all' : 'Select all'}
+        </label>
+        {extra}
+        {count > 0 && <button type="button" className={small} onClick={clear}>Clear</button>}
+      </div>
+      {count > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <b>{count} selected</b>
+          {actions.map(([a, label, verb]) => (
+            <button key={a} type="button" className={a === 'approve' ? 'rounded bg-blue-600 px-2 py-0.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50' : small}
+              disabled={busy} onClick={() => onAction(a, verb)}>{label}</button>
+          ))}
+        </div>
+      )}
+      {note && <p className="text-xs text-green-800">{note}</p>}
+    </div>
+  );
+}
+
+function Entry({ e, merchantId, intents, busy, run, checked, onCheck }: { e: BotKbEntryRow; merchantId: number; intents: Record<string, string>; busy: boolean; run: Run; checked: boolean; onCheck: () => void }) {
   const [editing, setEditing] = useState(false);
   const [versions, setVersions] = useState<BotKbEntryRow[] | null>(null);
   return (
-    <div className="rounded-lg border border-gray-200 p-3 text-sm">
+    <div className={`rounded-lg border p-3 text-sm ${checked ? 'border-blue-400 bg-blue-50/40' : 'border-gray-200'}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="flex items-center gap-2">
+          <input type="checkbox" checked={checked} onChange={onCheck} aria-label={`Select entry ${e.id}`} />
           <b>{e.intent ? intents[e.intent] ?? e.intent : 'General'}</b> <Badge s={e.status} /> <span className="text-xs text-gray-400">v{e.version} · {e.source}</span>
         </span>
         <span className="flex flex-wrap gap-1">
@@ -307,7 +401,7 @@ function Entry({ e, merchantId, intents, busy, run }: { e: BotKbEntryRow; mercha
 
 // ── Style guide ──────────────────────────────────────────────────────────────────────
 
-function Style({ data, merchantId, busy, run }: { data: BotTrainingOverview; merchantId: number; busy: boolean; run: (fn: () => Promise<{ data: { data: BotTrainingOverview } }>) => void }) {
+function Style({ data, merchantId, busy, run }: { data: BotTrainingOverview; merchantId: number; busy: boolean; run: Run }) {
   const current = data.style.find((s) => s.status === 'draft') ?? data.style.find((s) => s.status === 'active');
   const c: Partial<BotStyleContent> = current?.content ?? {};
   const [form, setForm] = useState({
@@ -389,7 +483,7 @@ function Scores({ s }: { s: BotEvalScores }) {
   );
 }
 
-function Evaluation({ data, merchantId, busy, run }: { data: BotTrainingOverview; merchantId: number; busy: boolean; run: (fn: () => Promise<{ data: { data: BotTrainingOverview } }>) => void }) {
+function Evaluation({ data, merchantId, busy, run }: { data: BotTrainingOverview; merchantId: number; busy: boolean; run: Run }) {
   const [size, setSize] = useState('40');
   const [drafts, setDrafts] = useState(false);
   const [openRun, setOpenRun] = useState<number | null>(null);
