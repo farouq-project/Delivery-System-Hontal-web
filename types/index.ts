@@ -103,6 +103,9 @@ export interface OrderItem {
 export interface DeliveryOrder {
   id: number;
   ulid: string;
+  /** Delivered (every order before pricing v2, and chat orders) or picked up at the store */
+  fulfilment?: 'delivery' | 'pickup';
+  delivery_type?: 'merchant_managed' | 'hontal_kirim' | null;
   /** Random token for public tracking links (/track/{token}) */
   tracking_token?: string | null;
   order_number: string;
@@ -1445,18 +1448,42 @@ export interface AdminAlertRow {
   created_at: string;
 }
 
+/** An order's fulfilment with who chose or changed it, and the invoice that locks it */
+export interface OrderFulfilment {
+  order_id: number;
+  fulfilment: 'delivery' | 'pickup';
+  has_driver: boolean;
+  locked_by_invoice: string | null;
+  history: { from: 'delivery' | 'pickup' | null; to: 'delivery' | 'pickup'; source: 'pos' | 'admin'; user: string | null; at: string }[];
+}
+
 // ─── Hontal Delivery billing (agreements, monthly invoices) ───────────────────
 export type AgreementModel = 'revenue_share' | 'subscription';
 export type AgreementStatus = 'draft' | 'active' | 'ended' | 'terminated';
 export type InvoiceStatus = 'issued' | 'paid' | 'void';
+/** Revenue share: on customers outside the baseline (the old rule) or on every delivery order (pricing v2) */
+export type CommissionBasis = 'new_customers' | 'all_delivery';
+/** How the setup fee is invoiced: once, or 3 instalments (40/30/30%) in the first three months; null = not invoiced */
+export type SetupPlan = 'single' | 'instalments';
+
+export interface SetupInvoiceSlot {
+  installment: number | null;
+  period: string;
+  amount: number;
+  invoice: BillingInvoice | null;
+  issuable: string | null;
+}
 
 export interface MerchantAgreement {
   id: number;
   merchant_id: number;
   model: AgreementModel;
   commission_rate: number | null;
+  /** Revenue share only (null for a subscription) */
+  commission_basis: CommissionBasis | null;
   monthly_fee: number | null;
   implementation_fee: number;
+  setup_plan: SetupPlan | null;
   starts_on: string;
   ends_on: string | null;
   status: AgreementStatus;
@@ -1475,6 +1502,7 @@ export interface MerchantAgreement {
   notes?: string | null;
   activated_at: string | null;
   baseline_customers?: number;
+  setup_invoices?: SetupInvoiceSlot[];
   events?: { action: string; changes: Record<string, unknown> | null; at: string; user: string | null }[];
 }
 
@@ -1495,6 +1523,9 @@ export interface BillingCalculation {
   excluded_orders: number;
   excluded_by_reason: Record<string, number>;
   amount_due: number;
+  /** Every delivery order (pricing v2): counted orders without a driver, to be checked */
+  commission_basis?: CommissionBasis;
+  needs_check?: number;
   lines?: BillingLine[];
   issuable?: string | null;
   reasons?: Record<string, string>;
@@ -1514,6 +1545,8 @@ export interface BillingLine {
   basis: 'pos' | 'chat' | 'order_value' | null;
   included: boolean;
   reason: string | null;
+  /** Delivered without a driver: "perlu dicek" (it may have been picked up); still counted */
+  needs_check?: boolean;
 }
 
 export interface BillingInvoice {
@@ -1521,7 +1554,9 @@ export interface BillingInvoice {
   number: string;
   merchant_id: number;
   agreement_id: number;
-  type: 'commission' | 'subscription';
+  type: 'commission' | 'subscription' | 'setup';
+  /** Setup invoices: instalment 1-3, or null for the setup fee at once */
+  installment: number | null;
   period: string;
   period_start: string;
   period_end: string;
@@ -1549,6 +1584,9 @@ export interface BillingInvoice {
   lines?: BillingLine[];
   events?: { action: string; at: string; user?: string | null; data?: Record<string, unknown> | null }[];
   reasons?: Record<string, string>;
+  commission_basis?: CommissionBasis | null;
+  /** Full invoice only */
+  needs_check?: number;
 }
 
 export interface SalesSummary {
@@ -1571,6 +1609,10 @@ export interface AdminBillingRow {
   orders: number;
   model: AgreementModel | null;
   agreement_id: number | null;
+  commission_basis: CommissionBasis | null;
+  /** Delivered delivery orders in the month by value (no Kirim, no pickups); over Rp20 juta = large_account */
+  delivery_value: number;
+  large_account: boolean;
   eligible_amount: number | null;
   amount_due: number | null;
   invoice: { id: number; number: string; status: InvoiceStatus } | null;
@@ -1581,9 +1623,12 @@ export interface AdminBillingRow {
 export interface AdminBillingMerchant {
   merchant: { id: number; company_name: string; merchant_type: string | null; timezone: string | null };
   period: string;
+  delivery_value: number;
+  large_account: boolean;
+  large_account_value: number;
   customer_import: { enabled: boolean; baseline_locked: boolean; events: { old_value: string; new_value: string; reason: string | null; created_at: string; user: string | null }[] };
   sales: SalesSummary;
-  month: { agreement_id: number; model: AgreementModel; calculation: BillingCalculation; invoice: BillingInvoice | null; issuable: string | null }[];
+  month: { agreement_id: number; model: AgreementModel; commission_basis: CommissionBasis | null; calculation: BillingCalculation; invoice: BillingInvoice | null; issuable: string | null }[];
   agreements: MerchantAgreement[];
   invoices: BillingInvoice[];
 }

@@ -51,6 +51,8 @@ export default function InvoicePage() {
   if (isError || !inv) return <p className="p-8 text-sm text-red-600">This invoice could not be loaded.</p>;
 
   const included = (inv.lines ?? []).filter((l) => l.included);
+  const toCheck = included.filter((l) => l.needs_check).length;
+  const allDelivery = inv.commission_basis === 'all_delivery';
   const excluded = Object.entries((inv.lines ?? []).filter((l) => !l.included).reduce<Record<string, number>>((acc, l) => {
     acc[l.reason ?? '?'] = (acc[l.reason ?? '?'] ?? 0) + 1; return acc;
   }, {}));
@@ -84,18 +86,28 @@ export default function InvoicePage() {
 
         <div className="grid gap-4 py-6 sm:grid-cols-2 text-sm">
           <div><p className="text-xs uppercase tracking-wide text-gray-500">Billed to</p><p className="mt-1 font-semibold text-gray-900">{inv.merchant_name}</p></div>
-          <div className="sm:text-right"><p className="text-xs uppercase tracking-wide text-gray-500">Billing period</p>
-            <p className="mt-1 font-semibold text-gray-900">{monthLabel(inv.period)}</p><p className="text-gray-600">{dayLabel(inv.period_start)} – {dayLabel(inv.period_end)}</p></div>
+          {inv.type === 'setup' ? (
+            <div className="sm:text-right"><p className="text-xs uppercase tracking-wide text-gray-500">Due in</p>
+              <p className="mt-1 font-semibold text-gray-900">{monthLabel(inv.period)}</p></div>
+          ) : (
+            <div className="sm:text-right"><p className="text-xs uppercase tracking-wide text-gray-500">Billing period</p>
+              <p className="mt-1 font-semibold text-gray-900">{monthLabel(inv.period)}</p><p className="text-gray-600">{dayLabel(inv.period_start)} – {dayLabel(inv.period_end)}</p></div>
+          )}
         </div>
 
         <table className="w-full text-sm">
           <tbody>
             {inv.type === 'commission' ? (
               <>
-                <Row label="Eligible orders (delivered)" value={inv.eligible_orders.toLocaleString('id-ID')} />
+                <Row label={allDelivery ? 'Delivery orders counted (delivered)' : 'Eligible orders (delivered)'} value={inv.eligible_orders.toLocaleString('id-ID')} />
                 <Row label="Net product sales (after discount, without delivery fees)" value={rp(inv.eligible_amount)} />
-                <Row label="Commission rate" value={`${inv.commission_rate}%`} />
-                <Row label="Commission due" value={rp(inv.amount_due)} strong />
+                <Row label={allDelivery ? 'Usage fee' : 'Commission rate'} value={`${inv.commission_rate}%`} />
+                <Row label={allDelivery ? 'Usage fee due' : 'Commission due'} value={rp(inv.amount_due)} strong />
+              </>
+            ) : inv.type === 'setup' ? (
+              <>
+                <Row label={`Hontal Delivery setup${inv.installment ? `, instalment ${inv.installment} of 3` : ''}`} value={rp(inv.amount_due)} />
+                <Row label="Amount due" value={rp(inv.amount_due)} strong />
               </>
             ) : (
               <>
@@ -121,7 +133,22 @@ export default function InvoicePage() {
           {inv.status === 'void' && <p className="mt-2 text-red-700">Void{inv.void_reason ? `: ${inv.void_reason}` : ''}. This invoice is not payable.</p>}
         </div>
 
-        {inv.type === 'commission' && (
+        {inv.type === 'setup' && (
+          <p className="mt-4 text-xs leading-relaxed text-gray-500">
+            Setup per location{inv.installment ? ': paid in 3 instalments in the first three months of the agreement (40% / 30% / 30%)' : ''}. Admin, drivers,
+            vehicles, delivery boxes, advertising and WhatsApp/API costs are the business&apos;s own.
+          </p>
+        )}
+
+        {inv.type === 'commission' && allDelivery && (
+          <p className="mt-4 text-xs leading-relaxed text-gray-500">
+            Usage fee = {inv.commission_rate}% × net product sales (after discount, without delivery fees) of every delivery order delivered during the agreement,
+            old and new customers alike. Not counted: orders cancelled before delivery, orders picked up at the store, counter sales, Hontal Kirim orders and
+            orders recorded before the agreement started. A refund or return after delivery does not reduce the fee. Figures are as recorded when this invoice was issued.
+          </p>
+        )}
+
+        {inv.type === 'commission' && !allDelivery && (
           <p className="mt-4 text-xs leading-relaxed text-gray-500">
             Commission = {inv.commission_rate}% × net product sales (after discount, without delivery fees) of orders delivered during the agreement, from
             customers first recorded in Hontal after the customer baseline was locked. Orders cancelled before delivery are not counted; a refund or return after
@@ -133,12 +160,15 @@ export default function InvoicePage() {
           <section className="mt-8 break-before-page">
             <p className="text-sm font-semibold text-gray-900">Orders included ({included.length})</p>
             {excluded.length > 0 && <p className="mt-1 text-xs text-gray-500">Not included: {excluded.map(([r, n]) => `${n} ${(REASON_LABEL[r] ?? r).toLowerCase()}`).join(' · ')}.</p>}
+            {toCheck > 0 && <p className="mt-1 text-xs text-amber-800">{toCheck} {toCheck === 1 ? 'order was' : 'orders were'} delivered without a driver (perlu dicek): counted as delivered; tell Hontal if one was picked up at the store.</p>}
             <div className="mt-3 overflow-x-auto">
               <table className="w-full text-xs">
                 <thead className="text-left text-gray-500"><tr className="border-b border-gray-200"><th className="py-1.5 pr-3 font-medium">Delivered</th><th className="py-1.5 pr-3 font-medium">Order</th><th className="py-1.5 text-right font-medium">Net products</th></tr></thead>
                 <tbody>
                   {included.map((l) => (
-                    <tr key={l.order_id} className="border-b border-gray-100"><td className="py-1 pr-3 whitespace-nowrap">{dayLabel(l.delivery_date)}</td><td className="py-1 pr-3">{l.order_number ?? `#${l.order_id}`}</td><td className="py-1 text-right tabular-nums">{rp(l.amount)}</td></tr>
+                    <tr key={l.order_id} className="border-b border-gray-100"><td className="py-1 pr-3 whitespace-nowrap">{dayLabel(l.delivery_date)}</td>
+                      <td className="py-1 pr-3">{l.order_number ?? `#${l.order_id}`}{l.needs_check && <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-amber-800">perlu dicek</span>}</td>
+                      <td className="py-1 text-right tabular-nums">{rp(l.amount)}</td></tr>
                   ))}
                 </tbody>
               </table>

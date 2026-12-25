@@ -4,32 +4,32 @@ import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, TrendingUp } from 'lucide-react';
 import { adminBillingApi } from '@/lib/api';
 import { getErrorMessage } from '@/lib/utils';
-import type { AdminBillingMerchant, BillingCalculation, MerchantAgreement } from '@/types';
+import type { AdminBillingMerchant, BillingCalculation, MerchantAgreement, SetupPlan } from '@/types';
 import { MonthPicker } from '@/components/billing/MonthPicker';
 import { SalesSummaryPanel } from '@/components/billing/SalesSummaryPanel';
 import { InvoiceList } from '@/components/billing/InvoiceList';
-import { AGREEMENT_CHIP, BASIS_LABEL, INVOICE_CHIP, MODEL_LABEL, REASON_LABEL, currentMonth, dayLabel, monthLabel, rp, todayJakarta } from '@/components/billing/format';
+import { AGREEMENT_CHIP, BASIS_LABEL, COMMISSION_BASIS_LABEL, INVOICE_CHIP, MODEL_LABEL, REASON_LABEL, SETUP_PLAN_LABEL, currentMonth, dayLabel, invoiceTypeLabel, monthLabel, rp, todayJakarta } from '@/components/billing/format';
 
 const field = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm';
 const label = 'flex flex-col gap-1 text-xs font-medium text-gray-600';
 
 /** The month's orders, included or excluded and why (calculated now, nothing stored). */
 function OrderPreview({ agreementId, month }: { agreementId: number; month: string }) {
-  const [only, setOnly] = useState<'all' | 'included' | 'excluded'>('all');
+  const [only, setOnly] = useState<'all' | 'included' | 'excluded' | 'check'>('all');
   const { data, isLoading } = useQuery({
     queryKey: ['admin-billing-preview', agreementId, month],
     queryFn: async () => (await adminBillingApi.preview(agreementId, month)).data.data as BillingCalculation,
   });
   if (isLoading || !data) return <div className="h-24 animate-pulse rounded-lg bg-gray-100" />;
-  const lines = (data.lines ?? []).filter((l) => only === 'all' || (only === 'included') === l.included);
+  const lines = (data.lines ?? []).filter((l) => only === 'all' || (only === 'check' ? !!l.needs_check : (only === 'included') === l.included));
   return (
     <div className="mt-3 rounded-lg border border-gray-200">
       <div className="flex flex-wrap gap-2 border-b border-gray-100 p-2 text-xs">
-        {(['all', 'included', 'excluded'] as const).map((k) => (
-          <button key={k} type="button" onClick={() => setOnly(k)} className={`rounded-full px-2.5 py-1 ${only === k ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-700'}`}>{k}</button>
+        {(['all', 'included', 'excluded', ...(data.needs_check ? ['check' as const] : [])] as const).map((k) => (
+          <button key={k} type="button" onClick={() => setOnly(k)} className={`rounded-full px-2.5 py-1 ${only === k ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-700'}`}>{k === 'check' ? `perlu dicek (${data.needs_check})` : k}</button>
         ))}
         <span className="ml-auto self-center text-gray-500">{lines.length} orders</span>
       </div>
@@ -47,7 +47,10 @@ function OrderPreview({ agreementId, month }: { agreementId: number; month: stri
                 <td className="px-3 py-1 text-right tabular-nums">{rp(l.product_subtotal)}</td><td className="px-3 py-1 text-right tabular-nums">{l.discount ? rp(l.discount) : '—'}</td>
                 <td className="px-3 py-1 text-right tabular-nums text-gray-500">{l.delivery_fee ? rp(l.delivery_fee) : '—'}</td>
                 <td className="px-3 py-1 text-right tabular-nums" title={l.basis ? BASIS_LABEL[l.basis] : undefined}>{rp(l.amount)}</td>
-                <td className={`px-3 py-1 ${l.included ? 'text-emerald-700' : 'text-gray-500'}`}>{l.included ? 'Yes' : REASON_LABEL[l.reason ?? ''] ?? l.reason}</td>
+                <td className={`px-3 py-1 ${l.included ? 'text-emerald-700' : 'text-gray-500'}`}>
+                  {l.included ? 'Yes' : REASON_LABEL[l.reason ?? ''] ?? l.reason}
+                  {l.needs_check && <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-amber-800" title="Delivered without a driver: check whether it was picked up at the store (change it on the order)">perlu dicek</span>}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -129,6 +132,39 @@ function BaselinePanel({ a, onChanged }: { a: MerchantAgreement; onChanged: () =
   );
 }
 
+/** The setup fee's invoices: once, or 3 instalments in the agreement's first three months (each issued when due). */
+function SetupInvoicesPanel({ a, onChanged }: { a: MerchantAgreement; onChanged: () => void }) {
+  const [error, setError] = useState<string | null>(null);
+  const issue = useMutation({
+    mutationFn: (installment: number | null) => adminBillingApi.issueSetup(a.id, installment),
+    onSuccess: () => { setError(null); onChanged(); },
+    onError: (e) => setError(getErrorMessage(e) ?? 'Could not issue the setup invoice.'),
+  });
+  const slots = a.setup_invoices ?? [];
+  if (!slots.length) return null;
+  return (
+    <div className="mt-3 rounded-lg border border-sky-200 bg-sky-50/40 p-3 text-sm">
+      <p className="font-semibold text-gray-900">Setup {rp(a.implementation_fee)} · {a.setup_plan ? SETUP_PLAN_LABEL[a.setup_plan] : ''}</p>
+      <ul className="mt-2 grid gap-2 sm:grid-cols-3">
+        {slots.map((s) => (
+          <li key={s.period} className="flex flex-col gap-1 rounded-md border border-gray-200 bg-white px-3 py-2">
+            <span className="text-xs text-gray-500">{s.installment ? `Instalment ${s.installment} · ` : ''}{monthLabel(s.period)}</span>
+            <span className="font-semibold tabular-nums">{rp(s.amount)}</span>
+            {s.invoice ? (
+              <Link href={`/invoice/${s.invoice.id}`} className={`self-start rounded-full px-2 py-0.5 text-xs font-medium ${INVOICE_CHIP[s.invoice.status].className}`}>{s.invoice.number} · {INVOICE_CHIP[s.invoice.status].label}</Link>
+            ) : (
+              <button type="button" disabled={!!s.issuable || issue.isPending} title={s.issuable ?? undefined} onClick={() => issue.mutate(s.installment)}
+                className="self-start rounded-lg bg-blue-600 px-2.5 py-1 text-xs font-medium text-white disabled:opacity-40">Issue {invoiceTypeLabel({ type: 'setup', commission_rate: null, installment: s.installment }).toLowerCase()}</button>
+            )}
+            {!s.invoice && s.issuable && <span className="text-xs text-gray-500">{s.issuable}</span>}
+          </li>
+        ))}
+      </ul>
+      {error && <p className="mt-2 text-sm text-red-600" role="alert">{error}</p>}
+    </div>
+  );
+}
+
 /** The merchant's customer import button: hidden by default, shown by Hontal during onboarding, every change logged. */
 function CustomerImportPanel({ merchantId, state, onChanged }: { merchantId: number; state: AdminBillingMerchant['customer_import']; onChanged: () => void }) {
   const [reason, setReason] = useState('');
@@ -164,14 +200,15 @@ function CustomerImportPanel({ merchantId, state, onChanged }: { merchantId: num
 
 function AgreementForm({ merchantId, onDone }: { merchantId: number; onDone: () => void }) {
   const today = todayJakarta();
-  const [f, setF] = useState({ model: 'revenue_share', commission_rate: '5', monthly_fee: '2000000', implementation_fee: '3000000', starts_on: today, ends_on: '', reference: '', notes: '' });
+  const [f, setF] = useState({ model: 'revenue_share', commission_rate: '5', commission_basis: 'all_delivery', monthly_fee: '2000000', implementation_fee: '1000000',
+    setup_plan: 'instalments', starts_on: today, ends_on: '', reference: '', notes: '' });
   const [error, setError] = useState<string | null>(null);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const save = useMutation({
     mutationFn: () => adminBillingApi.createAgreement(merchantId, {
       model: f.model, starts_on: f.starts_on, ends_on: f.ends_on || null, implementation_fee: Number(f.implementation_fee),
-      reference: f.reference || null, notes: f.notes || null,
-      ...(f.model === 'revenue_share' ? { commission_rate: Number(f.commission_rate) } : { monthly_fee: Number(f.monthly_fee) }),
+      setup_plan: f.setup_plan || null, reference: f.reference || null, notes: f.notes || null,
+      ...(f.model === 'revenue_share' ? { commission_rate: Number(f.commission_rate), commission_basis: f.commission_basis } : { monthly_fee: Number(f.monthly_fee) }),
     }),
     onSuccess: () => onDone(),
     onError: (e) => setError(getErrorMessage(e) ?? 'Could not save.'),
@@ -179,12 +216,24 @@ function AgreementForm({ merchantId, onDone }: { merchantId: number; onDone: () 
   return (
     <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }} className="rounded-xl border border-blue-200 bg-blue-50/40 p-4 grid gap-3 sm:grid-cols-3">
       <label className={label}>Payment model
-        <select className={field} value={f.model} onChange={set('model')}><option value="revenue_share">Revenue sharing</option><option value="subscription">Subscription</option></select>
+        <select className={field} value={f.model} onChange={set('model')}><option value="revenue_share">Revenue sharing</option><option value="subscription">Subscription (special deal)</option></select>
       </label>
       {f.model === 'revenue_share'
         ? <label className={label}>Commission %<input className={field} type="number" step="0.01" min="0.01" value={f.commission_rate} onChange={set('commission_rate')} required /></label>
         : <label className={label}>Monthly fee (Rp)<input className={field} type="number" min="1" value={f.monthly_fee} onChange={set('monthly_fee')} required /></label>}
-      <label className={label}>Implementation fee (Rp)<input className={field} type="number" min="0" value={f.implementation_fee} onChange={set('implementation_fee')} /></label>
+      {f.model === 'revenue_share' && (
+        <label className={label}>Orders counted
+          <select className={field} value={f.commission_basis} onChange={set('commission_basis')}>
+            <option value="all_delivery">{COMMISSION_BASIS_LABEL.all_delivery}</option><option value="new_customers">{COMMISSION_BASIS_LABEL.new_customers}</option>
+          </select>
+        </label>
+      )}
+      <label className={label}>Setup fee (Rp, per location)<input className={field} type="number" min="0" value={f.implementation_fee} onChange={set('implementation_fee')} /></label>
+      <label className={label}>Setup invoiced
+        <select className={field} value={f.setup_plan} onChange={set('setup_plan')}>
+          <option value="instalments">{SETUP_PLAN_LABEL.instalments}</option><option value="single">{SETUP_PLAN_LABEL.single}</option><option value="">Not invoiced in Hontal</option>
+        </select>
+      </label>
       <label className={label}>Start date<input className={field} type="date" value={f.starts_on} onChange={set('starts_on')} required /></label>
       <label className={label}>End date (optional)<input className={field} type="date" value={f.ends_on} onChange={set('ends_on')} /></label>
       <label className={label}>Agreement reference<input className={field} value={f.reference} onChange={set('reference')} /></label>
@@ -201,7 +250,9 @@ function AgreementForm({ merchantId, onDone }: { merchantId: number; onDone: () 
 function AgreementCard({ a, onChanged }: { a: MerchantAgreement; onChanged: () => void }) {
   const [mode, setMode] = useState<'none' | 'edit' | 'end' | 'history'>('none');
   const [f, setF] = useState({ ends_on: a.ends_on ?? '', reference: a.reference ?? '', notes: a.notes ?? '', implementation_deposit_paid_on: a.implementation_deposit_paid_on ?? '',
-    implementation_final_paid_on: a.implementation_final_paid_on ?? '', onboarding_started_on: a.onboarding_started_on ?? '' });
+    implementation_final_paid_on: a.implementation_final_paid_on ?? '', onboarding_started_on: a.onboarding_started_on ?? '', setup_plan: (a.setup_plan ?? '') as SetupPlan | '' });
+  const allDelivery = a.commission_basis === 'all_delivery';
+  const setupIssued = (a.setup_invoices ?? []).some((s) => s.invoice && s.invoice.status !== 'void');
   const [end, setEnd] = useState({ last_day: todayJakarta(), reason: '' });
   const [error, setError] = useState<string | null>(null);
   const run = useMutation({
@@ -216,7 +267,8 @@ function AgreementCard({ a, onChanged }: { a: MerchantAgreement; onChanged: () =
       <div className="flex flex-wrap items-center gap-2">
         <p className="font-semibold text-gray-900">#{a.id} · {MODEL_LABEL[a.model]}</p>
         <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${AGREEMENT_CHIP[a.effective_status] ?? ''}`}>{a.effective_status}</span>
-        {a.model === 'revenue_share' && a.status !== 'draft' && (
+        {a.model === 'revenue_share' && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700">{COMMISSION_BASIS_LABEL[a.commission_basis ?? 'new_customers']}</span>}
+        {a.model === 'revenue_share' && !allDelivery && a.status !== 'draft' && (
           <span className={`rounded-full px-2 py-0.5 text-xs ${a.baseline_locked_at ? 'bg-violet-50 text-violet-700' : 'bg-amber-50 text-amber-800'}`}>
             {a.baseline_locked_at ? `Baseline locked · ${a.baseline_customers ?? 0} existing customers` : 'Onboarding · baseline not locked (no commission yet)'}
           </span>
@@ -229,20 +281,31 @@ function AgreementCard({ a, onChanged }: { a: MerchantAgreement; onChanged: () =
         </div>
       </div>
       <p className="mt-2 text-sm text-gray-600">
-        {a.model === 'revenue_share' ? `${a.commission_rate}% commission` : `${rp(a.monthly_fee)} / month`} · {dayLabel(a.starts_on)} – {a.ends_on ? dayLabel(a.ends_on) : 'open-ended'}
-        {' · '}implementation {rp(a.implementation_fee)}: 1st 50% {a.implementation_deposit_paid_on ? `paid ${dayLabel(a.implementation_deposit_paid_on)}` : 'unpaid'}, 2nd 50% {a.implementation_final_paid_on ? `paid ${dayLabel(a.implementation_final_paid_on)}` : 'unpaid'}
+        {a.model === 'revenue_share' ? (allDelivery ? `${a.commission_rate}% of every delivery order` : `${a.commission_rate}% commission`) : `${rp(a.monthly_fee)} / month`} · {dayLabel(a.starts_on)} – {a.ends_on ? dayLabel(a.ends_on) : 'open-ended'}
+        {a.setup_plan
+          ? <>{' · '}setup {rp(a.implementation_fee)}, {SETUP_PLAN_LABEL[a.setup_plan].toLowerCase()}</>
+          : <>{' · '}implementation {rp(a.implementation_fee)}: 1st 50% {a.implementation_deposit_paid_on ? `paid ${dayLabel(a.implementation_deposit_paid_on)}` : 'unpaid'}, 2nd 50% {a.implementation_final_paid_on ? `paid ${dayLabel(a.implementation_final_paid_on)}` : 'unpaid'}</>}
         {a.reference ? ` · ref ${a.reference}` : ''}
       </p>
       {a.notes && <p className="mt-1 text-xs text-gray-500">{a.notes}</p>}
-      {a.model === 'revenue_share' && a.status === 'active' && <BaselinePanel a={a} onChanged={onChanged} />}
+      {a.model === 'revenue_share' && !allDelivery && a.status === 'active' && <BaselinePanel a={a} onChanged={onChanged} />}
+      <SetupInvoicesPanel a={a} onChanged={onChanged} />
       {error && <p className="mt-2 text-sm text-red-600" role="alert">{error}</p>}
       {mode === 'edit' && (
-        <form onSubmit={(e: FormEvent) => { e.preventDefault(); run.mutate(() => adminBillingApi.updateAgreement(a.id, { ...f, ends_on: f.ends_on || null, implementation_deposit_paid_on: f.implementation_deposit_paid_on || null, implementation_final_paid_on: f.implementation_final_paid_on || null, onboarding_started_on: f.onboarding_started_on || null })); }}
+        <form onSubmit={(e: FormEvent) => { e.preventDefault(); run.mutate(() => adminBillingApi.updateAgreement(a.id, { ...f, ends_on: f.ends_on || null, implementation_deposit_paid_on: f.implementation_deposit_paid_on || null, implementation_final_paid_on: f.implementation_final_paid_on || null, onboarding_started_on: f.onboarding_started_on || null, setup_plan: f.setup_plan || null })); }}
           className="mt-3 grid gap-3 sm:grid-cols-3 border-t border-gray-100 pt-3">
           <label className={label}>End date<input className={field} type="date" value={f.ends_on} onChange={set('ends_on')} /></label>
-          <label className={label}>1st 50% paid on<input className={field} type="date" value={f.implementation_deposit_paid_on} onChange={set('implementation_deposit_paid_on')} /></label>
-          <label className={label}>2nd 50% paid on<input className={field} type="date" value={f.implementation_final_paid_on} onChange={set('implementation_final_paid_on')} /></label>
-          {a.model === 'revenue_share' && <label className={label}>Onboarding started on<input className={field} type="date" value={f.onboarding_started_on} onChange={set('onboarding_started_on')} /></label>}
+          {a.setup_plan || f.setup_plan ? (
+            <label className={label}>Setup invoiced
+              <select className={field} value={f.setup_plan} onChange={set('setup_plan')} disabled={setupIssued} title={setupIssued ? 'A setup invoice has been issued: void it first' : undefined}>
+                <option value="instalments">{SETUP_PLAN_LABEL.instalments}</option><option value="single">{SETUP_PLAN_LABEL.single}</option><option value="">Not invoiced in Hontal</option>
+              </select>
+            </label>
+          ) : (<>
+            <label className={label}>1st 50% paid on<input className={field} type="date" value={f.implementation_deposit_paid_on} onChange={set('implementation_deposit_paid_on')} /></label>
+            <label className={label}>2nd 50% paid on<input className={field} type="date" value={f.implementation_final_paid_on} onChange={set('implementation_final_paid_on')} /></label>
+          </>)}
+          {a.model === 'revenue_share' && !allDelivery && <label className={label}>Onboarding started on<input className={field} type="date" value={f.onboarding_started_on} onChange={set('onboarding_started_on')} /></label>}
           <label className={label}>Reference<input className={field} value={f.reference} onChange={set('reference')} /></label>
           <label className={`${label} sm:col-span-2`}>Notes<input className={field} value={f.notes} onChange={set('notes')} /></label>
           <div className="sm:col-span-3"><button type="submit" disabled={run.isPending} className="rounded-lg bg-gray-900 px-3 py-1.5 text-sm text-white">Save</button>
@@ -301,16 +364,24 @@ export default function AdminMerchantBillingPage() {
         <MonthPicker value={month} onChange={setMonth} />
       </div>
 
+      {data.large_account && (
+        <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" role="status">
+          <TrendingUp className="mt-0.5 h-4 w-4 flex-none" aria-hidden />
+          <p>Delivery orders this month: {rp(data.delivery_value)}, over {rp(data.large_account_value)}. Talk with the client about a scheme that fits.</p>
+        </div>
+      )}
+
       <SalesSummaryPanel sales={data.sales} today={month === currentMonth() ? todayJakarta() : undefined} />
 
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold text-gray-900">{monthLabel(month)} billing</h2>
         {error && <p className="text-sm text-red-600" role="alert">{error}</p>}
         {!data.month.length && <p className="rounded-xl border border-gray-200 bg-white p-4 text-sm text-gray-600">No activated agreement covers this month: nothing is billed.</p>}
-        {data.month.map(({ agreement_id, model, calculation: c, invoice, issuable }) => (
+        {data.month.map(({ agreement_id, model, commission_basis, calculation: c, invoice, issuable }) => (
           <div key={agreement_id} className="rounded-xl border border-gray-200 bg-white p-4">
             <div className="flex flex-wrap items-center gap-2">
               <p className="font-semibold text-gray-900">{MODEL_LABEL[model]} · agreement #{agreement_id}</p>
+              {commission_basis && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700">{COMMISSION_BASIS_LABEL[commission_basis]}</span>}
               <span className="text-xs text-gray-500">{dayLabel(c.period_start)} – {dayLabel(c.period_end)}</span>
               <div className="ml-auto flex items-center gap-2">
                 {invoice ? (
@@ -327,13 +398,17 @@ export default function AdminMerchantBillingPage() {
             {model === 'revenue_share' ? (
               <div className="mt-3 grid grid-cols-2 sm:grid-cols-5 gap-3 text-sm">
                 <div><p className="text-xs text-gray-500">Orders</p><p className="font-semibold tabular-nums">{c.orders}</p></div>
-                <div><p className="text-xs text-gray-500">Eligible (delivered)</p><p className="font-semibold tabular-nums">{c.eligible_orders}</p></div>
+                <div><p className="text-xs text-gray-500">{commission_basis === 'all_delivery' ? 'Counted (delivered)' : 'Eligible (delivered)'}</p><p className="font-semibold tabular-nums">{c.eligible_orders}</p></div>
                 <div><p className="text-xs text-gray-500">Cancelled</p><p className="font-semibold tabular-nums">{c.cancelled_orders}</p></div>
                 <div><p className="text-xs text-gray-500">Eligible amount</p><p className="font-semibold tabular-nums">{rp(invoice ? invoice.eligible_amount : c.eligible_amount)}</p></div>
-                <div><p className="text-xs text-gray-500">Commission {c.commission_rate}%</p><p className="text-lg font-bold tabular-nums">{rp(invoice ? invoice.amount_due : c.amount_due)}</p></div>
+                <div><p className="text-xs text-gray-500">{commission_basis === 'all_delivery' ? 'Usage fee' : 'Commission'} {c.commission_rate}%</p><p className="text-lg font-bold tabular-nums">{rp(invoice ? invoice.amount_due : c.amount_due)}</p></div>
               </div>
             ) : (
               <p className="mt-3 text-sm text-gray-700">Subscription fee <span className="font-bold">{rp(invoice ? invoice.amount_due : c.amount_due)}</span> · {c.orders} orders this month · no commission</p>
+            )}
+            {!!c.needs_check && (
+              <p className="mt-2 flex items-center gap-1.5 text-xs text-amber-800"><AlertTriangle className="h-3.5 w-3.5" aria-hidden />
+                {c.needs_check} delivered {c.needs_check === 1 ? 'order has' : 'orders have'} no driver: perlu dicek. Still counted; if it was picked up, mark it on the order before issuing.</p>
             )}
             {Object.keys(c.excluded_by_reason).length > 0 && (
               <p className="mt-2 text-xs text-gray-500">Not counted: {Object.entries(c.excluded_by_reason).map(([r, n]) => `${n} ${(REASON_LABEL[r] ?? r).toLowerCase()}`).join(' · ')}</p>

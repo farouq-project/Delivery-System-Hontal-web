@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { STATUS_COLORS, formatCurrency, formatDate, formatInZone, formatTime, isGpsStale, zoneLabel } from '@/lib/utils';
 import { useAuthStore } from '@/store/auth';
 import { Copy, ExternalLink, Share2, Check, Printer, FileText } from 'lucide-react';
+import FulfilmentControl from './fulfilment-control';
 
 interface Props { order: DeliveryOrder; onClose: () => void; }
 
@@ -206,6 +207,8 @@ export default function OrderDetail({ order, onClose }: Props) {
               </p>
             </div>
           </div>
+
+          <FulfilmentControl order={order} />
 
           {/* Invoice */}
           <div>

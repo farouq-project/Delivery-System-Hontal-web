@@ -137,6 +137,8 @@ export const ordersApi = {
   updateStatus: (id: number, status: string, reason?: string) =>
     api.post(`/orders/${id}/status`, { status, reason }),
   history: (id: number) => api.get(`/orders/${id}/history`),
+  fulfilment: (id: number) => api.get(`/orders/${id}/fulfilment`),
+  setFulfilment: (id: number, fulfilment: 'delivery' | 'pickup') => api.patch(`/orders/${id}/fulfilment`, { fulfilment }),
   geocode: (address: string) => api.post('/geocode/address', { address }),
   nextNumber: () => api.get('/orders/next-number'),
   klotters: (date?: string) => api.get('/orders/klotters', { params: { date } }),
@@ -640,6 +642,7 @@ export const adminBillingApi = {
   end: (id: number, data: { last_day: string; reason?: string }) => api.post(`/admin/billing/agreements/${id}/end`, data),
   preview: (id: number, month: string) => api.get(`/admin/billing/agreements/${id}/preview`, { params: { month } }),
   issue: (id: number, month: string) => api.post(`/admin/billing/agreements/${id}/invoices`, { month }),
+  issueSetup: (id: number, installment: number | null) => api.post(`/admin/billing/agreements/${id}/setup-invoices`, { installment }),
   invoice: (id: number) => api.get(`/admin/billing/invoices/${id}`),
   markPaid: (id: number, data: { paid_on: string; reference?: string }) => api.post(`/admin/billing/invoices/${id}/paid`, data),
   void: (id: number, reason: string) => api.post(`/admin/billing/invoices/${id}/void`, { reason }),

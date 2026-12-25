@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bluetooth, CheckCircle2, Minus, Plus, Printer, ScanBarcode, ShoppingCart, Store, Trash2, Truck, X } from 'lucide-react';
-import { customersApi, merchantPlatformApi, posApi, settingsApi } from '@/lib/api';
+import { customersApi, featuresApi, merchantPlatformApi, posApi, settingsApi } from '@/lib/api';
 import { apiErrorMessage, formatQty, formatStock, num, PAYMENT_LABELS } from '@/lib/pos';
 import { printReceipt } from '@/lib/pos-receipt';
 import { formatCurrency, localDateString } from '@/lib/utils';
@@ -97,6 +97,10 @@ export default function PosPage() {
   });
   const products: PosProduct[] = productsRes?.data?.data ?? [];
   const featureOff = (productsError as { response?: { data?: { code?: string } } } | null)?.response?.data?.code === 'feature_disabled';
+
+  // Merchants on the new rule (5% of every delivery order) say for every delivery sale whether it is delivered or picked up
+  const { data: featuresRes } = useQuery({ queryKey: ['features'], queryFn: featuresApi.list, staleTime: 5 * 60 * 1000 });
+  const chooseFulfilment = !!(featuresRes?.data?.data as Record<string, boolean> | undefined)?.fulfilment_choice;
 
   // Same payment-method and cashier sources as the New Order form and Orders page.
   const { data: methodsRes } = useQuery({
@@ -220,6 +224,7 @@ export default function PosPage() {
     if (discountValue < 0 || discountValue > subtotal) return 'Discount cannot be more than the subtotal.';
     if (needsTender && (amountPaid === '' || num(amountPaid) < total)) return 'Amount paid is less than the total.';
     if (mode === 'delivery') {
+      if (chooseFulfilment && !delivery.fulfilment) return 'Choose: delivered or picked up at the store.';
       if (!delivery.customerName.trim()) return 'Enter the customer name.';
       if (!delivery.address.trim()) return 'Enter the delivery address.';
       if (delivery.deliveryType === 'hontal_kirim') {
@@ -283,6 +288,7 @@ export default function PosPage() {
           delivery_longitude: delivery.coords?.lng ?? null,
           delivery_notes: delivery.notes.trim() || null,
           requested_delivery_date: delivery.date || null,
+          ...(chooseFulfilment ? { fulfilment: delivery.fulfilment } : {}),
         });
       }
 
@@ -534,7 +540,7 @@ export default function PosPage() {
             {mode === 'delivery' && (
               <div className="border-t pt-4">
                 <h3 className="text-sm font-semibold mb-3 flex items-center gap-2"><Truck className="h-4 w-4" /> Delivery</h3>
-                <DeliverySection value={delivery} onChange={(patch) => setDelivery((d) => ({ ...d, ...patch }))} />
+                <DeliverySection value={delivery} onChange={(patch) => setDelivery((d) => ({ ...d, ...patch }))} chooseFulfilment={chooseFulfilment} />
               </div>
             )}
 

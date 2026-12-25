@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { BillingInvoice } from '@/types';
-import { INVOICE_CHIP, monthLabel, rp } from './format';
+import { INVOICE_CHIP, invoiceTypeLabel, monthLabel, rp } from './format';
 
 /** Invoices with their status; each opens the printable invoice. */
 export function InvoiceList({ invoices, empty = 'No invoices yet.' }: { invoices: BillingInvoice[]; empty?: string }) {
@@ -20,7 +20,7 @@ export function InvoiceList({ invoices, empty = 'No invoices yet.' }: { invoices
             <tr key={i.id}>
               <td className="px-4 py-2.5 whitespace-nowrap"><Link href={`/invoice/${i.id}`} className="font-medium text-blue-600 hover:underline">{i.number}</Link></td>
               <td className="px-3 py-2.5 whitespace-nowrap text-gray-700">{monthLabel(i.period)}</td>
-              <td className="px-3 py-2.5 whitespace-nowrap text-gray-600">{i.type === 'commission' ? `Commission ${i.commission_rate}%` : 'Subscription'}</td>
+              <td className="px-3 py-2.5 whitespace-nowrap text-gray-600">{invoiceTypeLabel(i)}</td>
               <td className="px-3 py-2.5 text-right tabular-nums font-medium whitespace-nowrap">{rp(i.amount_due)}</td>
               <td className="px-4 py-2.5 whitespace-nowrap">
                 <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${INVOICE_CHIP[i.status].className}`}>{INVOICE_CHIP[i.status].label}</span>

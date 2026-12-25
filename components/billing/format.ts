@@ -1,4 +1,4 @@
-import type { AgreementModel, InvoiceStatus } from '@/types';
+import type { AgreementModel, BillingInvoice, CommissionBasis, InvoiceStatus, SetupPlan } from '@/types';
 
 export const rp = (n: number | null | undefined) => `Rp ${Math.round(n ?? 0).toLocaleString('id-ID')}`;
 
@@ -44,6 +44,24 @@ export const REASON_LABEL: Record<string, string> = {
   cancelled: 'Cancelled before delivery', before_agreement: 'Recorded before the agreement started',
   baseline_not_locked: 'Customer baseline not locked yet', existing_customer: 'Customer is in the baseline',
   no_customer: 'No customer or phone on the order', no_amount: 'No commissionable amount',
+  picked_up: 'Picked up at the store', hontal_kirim: 'Hontal Kirim order',
 };
+
+export const COMMISSION_BASIS_LABEL: Record<CommissionBasis, string> = {
+  new_customers: 'New customers only (old rule)',
+  all_delivery: 'Every delivery order',
+};
+
+export const SETUP_PLAN_LABEL: Record<SetupPlan, string> = {
+  single: 'Once',
+  instalments: '3 instalments (40% / 30% / 30%)',
+};
+
+/** "Commission 5%", "Subscription", "Setup 1/3", "Setup" */
+export function invoiceTypeLabel(i: Pick<BillingInvoice, 'type' | 'commission_rate' | 'installment'> & { commission_basis?: CommissionBasis | null }): string {
+  if (i.type === 'commission') return `${i.commission_basis === 'all_delivery' ? 'Usage fee' : 'Commission'} ${i.commission_rate}%`;
+  if (i.type === 'setup') return i.installment ? `Setup ${i.installment}/3` : 'Setup';
+  return 'Subscription';
+}
 
 export const BASIS_LABEL: Record<string, string> = { pos: 'POS (subtotal − discount)', chat: 'WhatsApp order lines', order_value: 'Order value' };

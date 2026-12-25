@@ -3,11 +3,12 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { TrendingUp } from 'lucide-react';
 import { adminBillingApi } from '@/lib/api';
 import { getErrorMessage } from '@/lib/utils';
 import type { AdminBillingRow } from '@/types';
 import { MonthPicker } from '@/components/billing/MonthPicker';
-import { INVOICE_CHIP, MODEL_LABEL, currentMonth, rp } from '@/components/billing/format';
+import { COMMISSION_BASIS_LABEL, INVOICE_CHIP, MODEL_LABEL, currentMonth, rp } from '@/components/billing/format';
 
 type BankDetails = { bank_name: string; bank_account_holder: string; bank_account_number: string; payment_note: string };
 
@@ -57,6 +58,7 @@ export default function AdminBillingPage() {
   const rows = data?.merchants ?? [];
   const participating = rows.filter((r) => r.model);
   const due = participating.reduce((s, r) => s + (r.amount_due ?? 0), 0);
+  const large = rows.filter((r) => r.large_account);
 
   return (
     <div className="flex flex-col gap-6 p-4 sm:p-6 max-w-7xl">
@@ -67,6 +69,16 @@ export default function AdminBillingPage() {
         </div>
         <MonthPicker value={month} onChange={setMonth} />
       </div>
+
+      {large.length > 0 && (
+        <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" role="status">
+          <TrendingUp className="mt-0.5 h-4 w-4 flex-none" aria-hidden />
+          <p>
+            Delivery orders over Rp 20 juta this month: {large.map((r) => `${r.merchant_name} (${rp(r.delivery_value)})`).join(', ')}.
+            Talk with them about a scheme that fits (website: “Omzet delivery sudah besar atau punya banyak cabang?”).
+          </p>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         <div className="rounded-xl border border-gray-200 bg-white p-4"><p className="text-xs uppercase tracking-wide text-gray-500">With an agreement</p><p className="mt-1 text-2xl font-bold">{participating.length}</p></div>
@@ -89,8 +101,14 @@ export default function AdminBillingPage() {
                 const chip = r.invoice ? INVOICE_CHIP[r.invoice.status] : r.model ? INVOICE_CHIP.not_generated : null;
                 return (
                   <tr key={r.merchant_id} className="hover:bg-gray-50">
-                    <td className="px-4 py-2.5"><Link href={`/admin/billing/${r.merchant_id}?month=${month}`} className="font-medium text-blue-600 hover:underline">{r.merchant_name}</Link></td>
-                    <td className="px-3 py-2.5 text-gray-700 whitespace-nowrap">{r.model ? MODEL_LABEL[r.model] : <span className="text-gray-400">Not configured</span>}</td>
+                    <td className="px-4 py-2.5">
+                      <Link href={`/admin/billing/${r.merchant_id}?month=${month}`} className="font-medium text-blue-600 hover:underline">{r.merchant_name}</Link>
+                      {r.large_account && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800" title={`Delivery orders this month: ${rp(r.delivery_value)}`}>&gt; Rp 20 jt</span>}
+                    </td>
+                    <td className="px-3 py-2.5 text-gray-700 whitespace-nowrap">
+                      {r.model ? MODEL_LABEL[r.model] : <span className="text-gray-400">Not configured</span>}
+                      {r.commission_basis && <span className="block text-xs text-gray-500">{COMMISSION_BASIS_LABEL[r.commission_basis]}</span>}
+                    </td>
                     <td className="px-3 py-2.5 text-right tabular-nums">{r.orders.toLocaleString('id-ID')}</td>
                     <td className="px-3 py-2.5 text-right tabular-nums">{r.eligible_amount !== null ? rp(r.eligible_amount) : <span className="text-gray-400">—</span>}</td>
                     <td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">

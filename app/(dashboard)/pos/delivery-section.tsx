@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useQuery } from '@tanstack/react-query';
-import { Link2, MapPin, Search } from 'lucide-react';
+import { Link2, MapPin, Search, Store, Truck } from 'lucide-react';
 import { customersApi, kirimApi, ordersApi, settingsApi } from '@/lib/api';
 import type { Customer } from '@/types';
 import { Input } from '@/components/ui/input';
@@ -36,25 +36,29 @@ export interface DeliveryState {
   notes: string;
   date: string;
   fee: string;
+  /** Merchants on the new rule (5% of every delivery order) choose it for every sale; nothing is preselected */
+  fulfilment: 'delivery' | 'pickup' | null;
 }
 
 export function emptyDelivery(today: string): DeliveryState {
   return {
     deliveryType: 'merchant_managed', depotId: null, customer: null,
-    customerName: '', customerPhone: '', address: '', coords: null, notes: '', date: today, fee: '',
+    customerName: '', customerPhone: '', address: '', coords: null, notes: '', date: today, fee: '', fulfilment: null,
   };
 }
 
 interface Props {
   value: DeliveryState;
   onChange: (patch: Partial<DeliveryState>) => void;
+  /** Ask "delivered or picked up at the store?" (merchants on the new rule only) */
+  chooseFulfilment?: boolean;
 }
 
 /**
  * Customer + delivery details for a delivery sale. Uses the same endpoints and the same
  * Merchant Managed / Hontal Kirim choice as the New Order form, which is left unchanged.
  */
-export default function DeliverySection({ value, onChange }: Props) {
+export default function DeliverySection({ value, onChange, chooseFulfilment = false }: Props) {
   const [results, setResults]       = useState<{ query: string; items: Customer[] }>({ query: '', items: [] });
   const [mapsLink, setMapsLink]     = useState('');
   const [locError, setLocError]     = useState('');
@@ -159,7 +163,29 @@ export default function DeliverySection({ value, onChange }: Props) {
 
   return (
     <div className="space-y-3">
-      {kirimEnabled && (
+      {chooseFulfilment && (
+        <div>
+          <p className="mb-1.5 text-sm font-medium">Delivered or picked up at the store? <span className="text-red-500">*</span></p>
+          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Delivered or picked up at the store">
+            {(['delivery', 'pickup'] as const).map((f) => {
+              const Icon = f === 'delivery' ? Truck : Store;
+              return (
+                <button
+                  key={f} type="button" role="radio" aria-checked={value.fulfilment === f}
+                  onClick={() => onChange(f === 'pickup' ? { fulfilment: f, deliveryType: 'merchant_managed', depotId: null } : { fulfilment: f })}
+                  className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border text-sm font-medium transition-colors ${
+                    value.fulfilment === f ? 'border-gray-700 bg-gray-900 text-white' : 'border-gray-200 text-gray-600 hover:border-gray-300'
+                  }`}
+                >
+                  <Icon className="h-4 w-4" aria-hidden /> {f === 'delivery' ? 'Delivered' : 'Store pickup'}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {kirimEnabled && value.fulfilment !== 'pickup' && (
         <div className="grid grid-cols-2 gap-2">
           {(['merchant_managed', 'hontal_kirim'] as const).map((t) => (
             <button
