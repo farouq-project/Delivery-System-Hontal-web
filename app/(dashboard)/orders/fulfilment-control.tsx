@@ -40,6 +40,11 @@ export default function FulfilmentControl({ order }: { order: DeliveryOrder }) {
   if (!visible || !data) return null;
 
   const canChange = CHANGE_ROLES.includes(role) && !data.locked_by_invoice && order.delivery_type !== 'hontal_kirim';
+  const onRoute = data.has_driver && ['assigned', 'in_progress'].includes(order.status);
+  const choose = (v: OrderFulfilment['fulfilment']) => {
+    if (v === 'pickup' && onRoute && !window.confirm("This order is on a driver's route. Mark it as picked up at the store? It will be taken off the route and the driver's other stops move up.")) return;
+    change.mutate(v);
+  };
   const toCheck = data.fulfilment === 'delivery' && !data.has_driver && order.status === 'delivered';
 
   return (
@@ -56,13 +61,14 @@ export default function FulfilmentControl({ order }: { order: DeliveryOrder }) {
           const on = data.fulfilment === v;
           return (
             <button key={v} type="button" role="radio" aria-checked={on} disabled={!canChange || on || change.isPending}
-              onClick={() => change.mutate(v)}
+              onClick={() => choose(v)}
               className={`flex items-center justify-center gap-1.5 rounded-md border px-2 py-1.5 text-xs font-medium ${on ? 'border-gray-900 bg-gray-900 text-white' : 'bg-white text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:hover:bg-white'}`}>
               <Icon className="h-3.5 w-3.5" aria-hidden /> {LABEL[v]}
             </button>
           );
         })}
       </div>
+      {data.fulfilment === 'pickup' && <p className="mt-2 text-xs text-gray-500">Not routed, not in the driver app, and no WhatsApp delivery messages.</p>}
       {toCheck && <p className="mt-2 text-xs text-amber-800">Delivered without a driver: perlu dicek. If the customer picked it up at the store, mark it here.</p>}
       {error && <p className="mt-2 text-xs text-red-600" role="alert">{error}</p>}
       {data.history.length > 0 && (

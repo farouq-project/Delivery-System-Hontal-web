@@ -74,7 +74,7 @@ export default function AdminBillingPage() {
         <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" role="status">
           <TrendingUp className="mt-0.5 h-4 w-4 flex-none" aria-hidden />
           <p>
-            Delivery orders over Rp 20 juta this month: {large.map((r) => `${r.merchant_name} (${rp(r.delivery_value)})`).join(', ')}.
+            Over Rp 20 juta this month on the 5% basis (products after discount, without ongkir): {large.map((r) => `${r.merchant_name} (${rp(r.delivery_value)})`).join(', ')}.
             Talk with them about a scheme that fits (website: “Omzet delivery sudah besar atau punya banyak cabang?”).
           </p>
         </div>
@@ -103,7 +103,7 @@ export default function AdminBillingPage() {
                   <tr key={r.merchant_id} className="hover:bg-gray-50">
                     <td className="px-4 py-2.5">
                       <Link href={`/admin/billing/${r.merchant_id}?month=${month}`} className="font-medium text-blue-600 hover:underline">{r.merchant_name}</Link>
-                      {r.large_account && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800" title={`Delivery orders this month: ${rp(r.delivery_value)}`}>&gt; Rp 20 jt</span>}
+                      {r.large_account && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800" title={`5% basis this month: ${rp(r.delivery_value)}`}>&gt; Rp 20 jt</span>}
                     </td>
                     <td className="px-3 py-2.5 text-gray-700 whitespace-nowrap">
                       {r.model ? MODEL_LABEL[r.model] : <span className="text-gray-400">Not configured</span>}

@@ -1610,8 +1610,8 @@ export interface AdminBillingRow {
   model: AgreementModel | null;
   agreement_id: number | null;
   commission_basis: CommissionBasis | null;
-  /** Delivered delivery orders in the month by value (no Kirim, no pickups); over Rp20 juta = large_account */
-  delivery_value: number;
+  /** Agreements on every delivery order: the month's 5% basis (net products after discount, no ongkir); over Rp20 juta = large_account */
+  delivery_value: number | null;
   large_account: boolean;
   eligible_amount: number | null;
   amount_due: number | null;
@@ -1623,7 +1623,7 @@ export interface AdminBillingRow {
 export interface AdminBillingMerchant {
   merchant: { id: number; company_name: string; merchant_type: string | null; timezone: string | null };
   period: string;
-  delivery_value: number;
+  delivery_value: number | null;
   large_account: boolean;
   large_account_value: number;
   customer_import: { enabled: boolean; baseline_locked: boolean; events: { old_value: string; new_value: string; reason: string | null; created_at: string; user: string | null }[] };

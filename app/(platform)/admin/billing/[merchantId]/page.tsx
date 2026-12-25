@@ -367,7 +367,7 @@ export default function AdminMerchantBillingPage() {
       {data.large_account && (
         <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" role="status">
           <TrendingUp className="mt-0.5 h-4 w-4 flex-none" aria-hidden />
-          <p>Delivery orders this month: {rp(data.delivery_value)}, over {rp(data.large_account_value)}. Talk with the client about a scheme that fits.</p>
+          <p>This month&apos;s 5% basis (products after discount, without ongkir): {rp(data.delivery_value)}, over {rp(data.large_account_value)}. Talk with the client about a scheme that fits.</p>
         </div>
       )}
 

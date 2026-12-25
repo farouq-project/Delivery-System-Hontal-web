@@ -23,7 +23,7 @@ function calcDuration(createdAt: string | null, deliveredAt: string | null): str
   if (hours > 0) return `${hours}h ${minutes}m`;
   return `${minutes}m`;
 }
-import { Plus, Search, Eye, Pencil, Trash2, Camera, X, CalendarDays, RefreshCw } from 'lucide-react';
+import { Plus, Search, Eye, Pencil, Trash2, Camera, X, CalendarDays, RefreshCw, Store } from 'lucide-react';
 import OrderForm from './order-form';
 import OrderDetail from './order-detail';
 import PinDialog from '@/components/pin-dialog';
@@ -422,6 +422,11 @@ function OrdersPage() {
                 <td className="px-4 py-3 text-xs text-gray-600 whitespace-nowrap">{o.driver?.driver_name ?? '—'}</td>
                 <td className="px-4 py-3 text-xs text-gray-600">{o.cashier_name ?? '—'}</td>
                 <td className="px-4 py-3">
+                  {o.fulfilment === 'pickup' && (
+                    <span className="mr-1.5 mb-1 inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-violet-100 px-2 py-1 text-xs font-medium text-violet-800">
+                      <Store className="h-3 w-3" aria-hidden /> Ambil di toko
+                    </span>
+                  )}
                   <span className={`text-xs px-2 py-1 rounded-full font-medium ${STATUS_COLORS[o.status]}`}>
                     {o.status.replace('_', ' ')}
                   </span>

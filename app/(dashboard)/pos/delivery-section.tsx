@@ -258,7 +258,9 @@ export default function DeliverySection({ value, onChange, chooseFulfilment = fa
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor="d-address">Delivery address <span className="text-red-500">*</span></Label>
+        {value.fulfilment === 'pickup'
+          ? <Label htmlFor="d-address">Address <span className="font-normal text-gray-400">(optional for a store pickup)</span></Label>
+          : <Label htmlFor="d-address">Delivery address <span className="text-red-500">*</span></Label>}
         <textarea
           ref={addressBox} id="d-address" rows={3} value={value.address}
           onChange={(e) => onChange({ address: e.target.value, coords: null })}

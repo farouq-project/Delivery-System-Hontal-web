@@ -226,7 +226,8 @@ export default function PosPage() {
     if (mode === 'delivery') {
       if (chooseFulfilment && !delivery.fulfilment) return 'Choose: delivered or picked up at the store.';
       if (!delivery.customerName.trim()) return 'Enter the customer name.';
-      if (!delivery.address.trim()) return 'Enter the delivery address.';
+      const pickup = chooseFulfilment && delivery.fulfilment === 'pickup';
+      if (!pickup && !delivery.address.trim()) return 'Enter the delivery address.';
       if (delivery.deliveryType === 'hontal_kirim') {
         if (!delivery.depotId) return 'Choose a pickup depot for Hontal Kirim.';
         if (!delivery.coords) return 'Hontal Kirim needs a map location for the address.';

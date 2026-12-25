@@ -66,13 +66,13 @@ export default function DispatchPage() {
 
   const { data: ordersData } = useQuery({
     queryKey: ['orders', 'pending'],
-    queryFn: () => ordersApi.list({ status: 'pending', per_page: 200 }),
+    queryFn: () => ordersApi.list({ status: 'pending', fulfilment: 'delivery', per_page: 200 }),
     refetchInterval: 30_000,
   });
 
   const { data: allAssignedOrdersData } = useQuery({
     queryKey: ['orders', 'assigned', today],
-    queryFn: () => ordersApi.list({ status: 'assigned', date: today, per_page: 200 }),
+    queryFn: () => ordersApi.list({ status: 'assigned', date: today, fulfilment: 'delivery', per_page: 200 }),
     refetchInterval: 30_000,
   });
 
